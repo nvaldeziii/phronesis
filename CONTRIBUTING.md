@@ -62,6 +62,16 @@ reading only that file should be able to follow the skill.
 - Plain, imperative sentences. Lists over prose where order matters.
 - Test what you preach: a TDD skill is itself written cleanly.
 
+## Releasing
+
+- Bump `version` in `pyproject.toml`, commit, then tag the release:
+  `git tag -a v<x.y.z> -m "..."` and move the `stable`/`latest`
+  roller tags (`git tag -f ...`, `git push -f origin stable latest`).
+- `python publish.py` guards, builds, and twine-checks exactly the
+  tagged version; `python publish.py --upload` publishes it
+  ([SPEC.md section 12](./SPEC.md)). A published version is
+  immutable: any change, even to the README, is a new version.
+
 ## License
 
 By contributing you agree your work is released under the
