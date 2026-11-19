@@ -271,6 +271,10 @@ python-tdd   1.2.0    development
 - **9.5** `requirements.txt` pins the check dependencies and the test
   dependencies; the runtime dependencies live in `pyproject.toml`
   (SPEC item 10.2).
+- **9.6** The markdown check configures md025's `front_matter_title`
+  search with a pattern that never matches, so a `title` key in
+  skill front matter is not an implicit second top-level heading;
+  a genuine duplicate h1 still fails the check.
 
 ## 10. Packaging
 

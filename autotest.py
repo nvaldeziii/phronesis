@@ -152,6 +152,8 @@ def check_markdown(paths: list[pathlib.Path]) -> int:
     errors = 0
     for path in paths:
         api = PyMarkdownApi().enable_extension_by_identifier("front-matter")
+        # a 'title' key in front matter is not an implicit second h1 (SPEC item 9.6)
+        api.set_string_property("plugins.md025.front_matter_title", "^$")
         for failure in api.scan_path(str(path)).scan_failures:
             if failure.rule_id.lower() in MARKDOWN_IGNORE:
                 continue

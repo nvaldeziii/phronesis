@@ -62,7 +62,11 @@ phronesis/
 
 | Skill | Version | Category | Purpose |
 | --- | --- | --- | --- |
+| [fiona](./skill/fiona/SKILL.md) | 2.2.0 | productivity | Operate an llm-wiki with the fiona-assistant CLI |
+| [memory](./skill/memory/SKILL.md) | 1.0.1 | productivity | Give a skill its own MEMORIES.md beside its SKILL.md |
 | [python-tdd](./skill/python-tdd/SKILL.md) | 1.2.0 | development | Minimalist TDD architect for Python work |
+| [sectionize-markdown](./skill/sectionize-markdown/SKILL.md) | 1.2.0 | documentation | Number headings and list items so each rule can be cited |
+| [specification-writer](./skill/specification-writer/SKILL.md) | 1.1.0 | documentation | Write structured, maintainable SPEC.md files |
 
 ## Checks
 
@@ -77,7 +81,8 @@ phronesis/
   matches the directory, `version` is `x.y.z`, `category` is kebab
 - **markdown** — markdownlint on every `.md` file, via `pymarkdownlnt`
   with front-matter support; `md013` (line length) and `md033` (inline
-  HTML) are ignored
+  HTML) are ignored, and md025 treats front-matter `title` keys as
+  headings off, so skills with a `title` plus one `#` stay clean
 - **pytest** — the suite in `test/` with 75 percent coverage floor
 
 Run all checks:
