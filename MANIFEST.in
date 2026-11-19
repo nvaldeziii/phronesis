@@ -1,0 +1,7 @@
+# ship the bundled skills in the sdist (they build into the wheel as
+# phronesis._skills package data)
+recursive-include skill *
+
+include LICENSE
+include SPEC.md
+include CONTRIBUTING.md
