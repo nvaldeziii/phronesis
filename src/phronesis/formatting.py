@@ -1,0 +1,81 @@
+"""Table rendering for the skills list (SPEC items 3.3.1 to 3.3.5).
+
+Pure functions: no I/O, so the tests drive them with fixed widths.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import textwrap
+
+VERSION_COLUMN_MIN_WIDTH = 7
+DESCRIPTION_INDENT = " " * 8
+MIN_WRAP_WIDTH = 40
+FALLBACK_WRAP_WIDTH = 80
+
+NAME_COLOR = "\033[32m"
+VERSION_COLOR = "\033[33m"
+CATEGORY_COLOR = "\033[94m"
+RESET = "\033[0m"
+
+
+def colors_enabled(stream=None) -> bool:
+    """NO_COLOR unset/empty and (FORCE_COLOR or a terminal): SPEC item 3.3.5."""
+    stream = sys.stdout if stream is None else stream
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("FORCE_COLOR"):
+        return True
+    return stream.isatty()
+
+
+def wrap_width() -> int:
+    """The terminal width, at least MIN, FALLBACK when unknowable (SPEC item 3.3.4)."""
+    return max(MIN_WRAP_WIDTH, shutil.get_terminal_size().columns or FALLBACK_WRAP_WIDTH)
+
+
+def cell(text: str, width: int, color: str = "") -> str:
+    """One left-aligned table cell, colored when enabled (SPEC items 3.3.2, 3.3.5)."""
+    padded = f"{text:<{width}}"
+    if color and colors_enabled():
+        return f"{color}{padded}{RESET}"
+    return padded
+
+
+def column(items: list[str], minimum: int = 1) -> int:
+    """Widest cell with the header included, floored at minimum (SPEC item 3.3.2)."""
+    return max([minimum, *(len(item) for item in items)])
+
+
+def wrapped_description(description: str, width: int) -> list[str]:
+    """Description wrapped to width, indented 8 (SPEC item 3.3.4)."""
+    wrapper = textwrap.TextWrapper(width=max(width, MIN_WRAP_WIDTH),
+                                   break_long_words=False, break_on_hyphens=False,
+                                   initial_indent=DESCRIPTION_INDENT,
+                                   subsequent_indent=DESCRIPTION_INDENT)
+    return wrapper.wrap(description)
+
+
+def format_list(version_line: str, skills: list) -> str:
+    """Version line, then the table with wrapped descriptions (SPEC item 3.3)."""
+    lines = [version_line]
+    if not skills:
+        return lines[0]
+    lines.append("")
+    entries = sorted(skills, key=lambda skill: skill.name)
+    name_width = column(["skill", *[s.name for s in entries]])
+    version_width = column(["version", *[s.version for s in entries]], VERSION_COLUMN_MIN_WIDTH)
+    category_width = column(["category", *[s.category for s in entries]])
+    lines.append(f"{'skill':<{name_width}}  {'version':<{version_width}}"
+                 f"  {'category':<{category_width}}")
+    lines.append(f"{'-' * name_width}  {'-' * version_width}  {'-' * category_width}")
+    width = wrap_width()
+    for skill in entries:
+        lines.append("  ".join([
+            cell(skill.name, name_width, NAME_COLOR),
+            cell(skill.version, version_width, VERSION_COLOR),
+            cell(skill.category, category_width, CATEGORY_COLOR),
+        ]))
+        lines.extend(wrapped_description(skill.description, width))
+    return "\n".join(lines)

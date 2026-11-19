@@ -1,7 +1,8 @@
 ---
 name: python-tdd
-version: 1.1.0
-description: Python Test-Driven Development Skill
+version: 1.2.0
+description: Minimalist TDD architect for Python work
+category: development
 ---
 
 # Python TDD Skill: "Minimalist TDD Architect"

@@ -15,6 +15,7 @@ reading only that file should be able to follow the skill.
    name: <name>            # must equal the directory name
    version: x.y.z          # semantic, start at 1.0.0
    description: <one line> # what the skill is for
+   category: <kebab>      # lowercase label, used by `phronesis <category>`
    ---
    ```
 
@@ -26,12 +27,13 @@ reading only that file should be able to follow the skill.
 
    ```bash
    python -m pip install -r requirements.txt
+   python -m pip install -e .
    python autotest.py
    ```
 
-6. Commit with a semantic message, e.g.
-   `feat: add skill <name>`. If you plan to publish, keep the pip
-   package name in sync with the repo.
+6. Commit with a semantic message, e.g. `feat: add skill <name>`.
+   A new category is announced to users the moment the skill is
+   bundled, since `phronesis` lists it live.
 
 ## Changing a skill
 
@@ -48,9 +50,11 @@ reading only that file should be able to follow the skill.
 - `python_syntax` — `.py` files parse
 - `pycodestyle` — PEP 8 on `.py` files
 - `shellcheck` — shell scripts lint clean
-- `frontmatter` — YAML header valid, `name` and `version` correct
+- `frontmatter` — YAML header valid, `name`, `version`, and `category`
+  correct
 - `markdown` — markdownlint (`md013` line length and `md033` inline
   HTML are ignored)
+- `pytest` — the suite in `test/`, coverage floor 75 percent
 
 ## Style
 

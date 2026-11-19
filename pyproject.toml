@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phronesis"
+version = "0.1.0"
+description = "A chest of skills: list them, install them into an agent harness (vibe, ...)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0", "argcomplete>=3.3"]
+
+[project.scripts]
+phronesis = "phronesis.cli:main"
+
+# The skills ship in the wheel as phronesis._skills mapped to the
+# repository folder skill/, so the registry resolves the same paths from
+# a checkout and from an installed package (SPEC.md 10.3).
+[tool.setuptools]
+packages = ["phronesis", "phronesis._skills"]
+
+[tool.setuptools.package-dir]
+"" = "src"
+"phronesis._skills" = "skill"
+
+[tool.setuptools.package-data]
+"phronesis._skills" = ["**/*"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc", "__pycache__/*", "**/__pycache__/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+omit = ["*/test/*", "*/__main__.py"]

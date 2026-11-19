@@ -35,11 +35,13 @@ SHELL_SUFFIXES = (".sh", ".bash")
 CRLF_SUFFIXES = (".bat",)
 SHELL_SHEBANG = re.compile(rb"^#!.*\b(ba|da|k|z)?sh\b")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+CATEGORY = re.compile(r"^[a-z][a-z0-9-]*$")
 PRIVATE_KEY = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
-FRONTMATTER_KEYS = ("name", "version", "description")
+FRONTMATTER_KEYS = ("name", "version", "description", "category")
 PYCODESTYLE_IGNORE = ["E501", "E121", "E123", "E126", "E226", "E24", "E704", "W503", "W504"]
 MARKDOWN_IGNORE = frozenset({"md013", "md033"})
 MAX_FILE_SIZE = 2_000_000
+MIN_COVERAGE_PERCENT = 75
 
 
 def iter_files(root: pathlib.Path, suffixes: tuple[str, ...]) -> list[pathlib.Path]:
@@ -127,6 +129,10 @@ def check_frontmatter(path: pathlib.Path) -> int:
     if not VERSION.match(str(data.get("version", ""))):
         logger.error(" [FAIL] frontmatter %s: version '%s' is not x.y.z",
                      path, data.get("version"))
+        errors += 1
+    if not CATEGORY.match(str(data.get("category", ""))):
+        logger.error(" [FAIL] frontmatter %s: category '%s' is not kebab",
+                     path, data.get("category"))
         errors += 1
     return errors
 
@@ -219,6 +225,13 @@ def run_on_all(check, suffixes: tuple[str, ...]) -> int:
     return check(iter_files(REPO_ROOT, suffixes))
 
 
+def run_pytest() -> int:
+    """Run pytest in a subprocess so coverage is not skewed by imports here."""
+    cmd = [sys.executable, "-m", "pytest", "--cov-report=term-missing:skip-covered",
+           f"--cov-fail-under={MIN_COVERAGE_PERCENT}", "--cov=phronesis"]
+    return subprocess.run(cmd, cwd=REPO_ROOT, check=False).returncode
+
+
 CHECKS = {
     "sanity": run_sanity,
     "python_syntax": functools.partial(run_each, check_python_syntax, (".py",)),
@@ -226,6 +239,7 @@ CHECKS = {
     "shellcheck": run_shellcheck,
     "frontmatter": run_frontmatter,
     "markdown": functools.partial(run_on_all, check_markdown, (".md",)),
+    "pytest": run_pytest,
 }
 
 

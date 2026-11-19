@@ -1,31 +1,68 @@
 # phronesis
 
-A repository of skills: self-contained, markdown-defined instruction
-packages that teach an agent how to work.
+A chest of skills: a repository of `SKILL.md` instruction packages and
+a CLI that lists them and installs them into an agent harness such as
+[Vibe](https://mistral.ai).
 
 The name is [phronesis](https://en.wikipedia.org/wiki/Phronesis) —
 Aristotle's word for *practical wisdom*: the knowledge a skilled
 practitioner has, as opposed to abstract theory (`episteme`).
 
+## Install
+
+```bash
+pipx install phronesis       # or: pip install phronesis
+phronesis                    # list every bundled skill
+```
+
+## Command line
+
+```text
+phronesis                                    list every skill
+phronesis <category>                         filter the list
+phronesis <skill>                            show one skill and an install hint
+phronesis <skill> --install [--harness <name>]   install globally (~/.vibe/skills)
+phronesis <skill> --project [--harness <name>]   install in the project only (.vibe/skills)
+phronesis --update                           update every installed skill
+```
+
+- Already-installed skills prompt before being overwritten; `-f` /
+  `--force` skips the prompt.
+- Installations are recorded in a per-machine state file
+  (`~/.config/phronesis/installed.json`), which powers `--update`.
+- Shell completion via argcomplete; run
+  `activate-global-python-argcomplete` once after pipx install.
+
+The example table:
+
+```text
+Phronesis Version: 0.1.0
+
+skill        version  category
+-----------  -------  ----------
+python-tdd   1.2.0    development
+        Minimalist TDD architect for Python work
+```
+
 ## Layout
 
 ```text
 phronesis/
-├── skill/                # one directory per skill
-│   └── python-tdd/
-│       └── SKILL.md      # the skill: front matter + instructions
-├── autotest.py           # every repo check, single entry point
-├── README.md             # this file
-├── CONTRIBUTING.md       # how to add or change a skill
-├── LICENSE               # MIT
-└── requirements.txt      # autotest dependencies
+├── src/phronesis/          # the CLI package (cli, registry, harnesses, state, ...)
+├── test/                   # pytest suite
+├── skill/                  # one directory per skill; ships as package data
+│   └── python-tdd/SKILL.md
+├── autotest.py             # every repo check, single entry point
+├── SPEC.md                 # the full specification (sectionized, citable)
+├── README.md, CONTRIBUTING.md, LICENSE
+└── pyproject.toml, requirements.txt
 ```
 
 ## Skills
 
-| Skill | Version | Purpose |
-| --- | --- | --- |
-| [python-tdd](./skill/python-tdd/SKILL.md) | 1.1.0 | Minimalist TDD architect for Python work |
+| Skill | Version | Category | Purpose |
+| --- | --- | --- | --- |
+| [python-tdd](./skill/python-tdd/SKILL.md) | 1.2.0 | development | Minimalist TDD architect for Python work |
 
 ## Checks
 
@@ -36,16 +73,18 @@ phronesis/
 - **pycodestyle** — PEP 8 style on every `.py` file
 - **shellcheck** — every shell script (`.sh`, `.bash`, or shebang)
 - **frontmatter** — every `skill/<name>/SKILL.md` carries a `---` fenced
-  YAML header with `name`, `version`, `description`; `name` matches the
-  directory and `version` is `x.y.z`
+  YAML header with `name`, `version`, `description`, `category`; `name`
+  matches the directory, `version` is `x.y.z`, `category` is kebab
 - **markdown** — markdownlint on every `.md` file, via `pymarkdownlnt`
   with front-matter support; `md013` (line length) and `md033` (inline
   HTML) are ignored
+- **pytest** — the suite in `test/` with 75 percent coverage floor
 
 Run all checks:
 
 ```bash
 python -m pip install -r requirements.txt
+python -m pip install -e .
 python autotest.py               # every check
 python autotest.py frontmatter   # only the named checks
 ```
