@@ -97,6 +97,7 @@ phronesis/
 | `phronesis <skill>` | The one-row table for that skill plus an install hint | 0 |
 | `phronesis <skill> --install [--harness <name>]` | Install globally (section 6) | 0, or 2 on error |
 | `phronesis <skill> --project [--harness <name>]` | Install in the project only (section 6) | 0, or 2 on error |
+| `phronesis <skill> --uninstall [--project] [--harness <name>]` | Remove the skill and its state entry (SPEC items 6.6 to 6.7) | 0, or 2 on error |
 | `phronesis --update` | Update every installed skill (section 7) | 0, or 2 on error |
 | `phronesis --version` | `phronesis <version>` | 0 |
 | `phronesis -h`, `phronesis --help` | Usage (SPEC item 3.8) | 0 |
@@ -106,9 +107,10 @@ phronesis/
   a category only when it matches a category in use; otherwise it is
   treated as a skill name. Names and category labels must not collide
   (SPEC item 4.6).
-- **3.2** `--install` and `--project` are mutually exclusive; using
-  both exits 2. Each needs a skill word; with neither option the call
-  lists.
+- **3.2** `--install` and `--project` are mutually exclusive, and so are
+  `--install` and `--uninstall`; each needs a skill word; with neither
+  install nor uninstall option the call lists. `--project` scopes
+  `--uninstall` to the project (SPEC item 6.7).
 - **3.3** Listing format (bare, `--list`, filtered, one skill):
   - **3.3.1** First line `Phronesis Version: <version>`. When at least
     one skill is listed, a blank line and the table follow.
@@ -213,6 +215,16 @@ python-tdd   1.2.0    development
   `installed python-tdd 1.2.0 (vibe, global) -> /home/me/.vibe/skills/python-tdd/SKILL.md`.
 - **6.5** A skill that is not bundled exits 2 with close matches
   (SPEC item 3.5).
+- **6.6** `phronesis <skill> --uninstall` removes the harness
+  target directory `harness.global_dir()/<name>/`, or the project one
+  with `--project`. A safety guard runs first: the directory must hold
+  a `SKILL.md` whose front matter parses and whose `name` equals the
+  directory; anything else is refused with exit 2 and nothing is
+  deleted. The skill does not need to still be bundled (SPEC item 8.3).
+- **6.7** After a successful removal the matching state entry
+  `(name, harness, scope)` is dropped (SPEC item 8.3), and one line is
+  printed: `removed <name> <version> (<harness>, <scope>) -> <path>`.
+  A missing state entry does not fail the removal.
 
 ## 7. Update
 
@@ -258,9 +270,9 @@ python-tdd   1.2.0    development
 - **8.3** An entry is unique by `(name, harness, scope)`: reinstalling
   updates the entry instead of appending a new one. The `path` is the
   absolute `SKILL.md` path; `scope` is `global` or `project`.
-- **8.4** Uninstalling is not part of the CLI; removing the harness
-  directory and the state entry is the workaround until section 6
-  grows a `--remove`.
+- **8.4** `--uninstall` drops the matching entry (SPEC item 6.7);
+  a state entry whose files were removed by hand is reinstalled by
+  `--update` (SPEC item 7.3).
 
 ## 9. Quality gates
 

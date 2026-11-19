@@ -23,6 +23,7 @@ phronesis <category>                         filter the list
 phronesis <skill>                            show one skill and an install hint
 phronesis <skill> --install [--harness <name>]   install globally (~/.vibe/skills)
 phronesis <skill> --project [--harness <name>]   install in the project only (.vibe/skills)
+phronesis <skill> --uninstall              remove it again (project scope: add --project)
 phronesis --update                           update every installed skill
 ```
 

@@ -24,13 +24,15 @@ from phronesis import version
 from phronesis.formatting import format_list
 
 USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] "
-         "[--harness <name>] [<category|skill>] [--install | --project] [-f]")
+         "[--harness <name>] [<category|skill>] [--install | --uninstall] "
+         "[--project] [-f]")
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
 PARSER_EPILOG = ("Forms: phronesis lists every skill; phronesis <category> filters "
                  "the list; phronesis <skill> shows one skill; phronesis <skill> "
-                 "--install | --project installs it; phronesis --update refreshes "
+                 "--install installs it and --uninstall removes it, --project "
+                 "scopes either to the project; phronesis --update refreshes "
                  "every installed skill.")
 
 
@@ -57,8 +59,10 @@ def build_parser() -> PhronesisParser:
                         help="update every skill recorded in the state file")
     parser.add_argument("--install", action="store_true",
                         help="install <skill> globally for the harness")
+    parser.add_argument("--uninstall", action="store_true",
+                        help="remove <skill> from the harness (global, or the project with --project)")
     parser.add_argument("--project", action="store_true",
-                        help="install <skill> in the project only")
+                        help="scope --install or --uninstall to the project only")
     parser.add_argument("-f", "--force", action="store_true",
                         help="install or update without the confirmation prompt")
     harness_action = parser.add_argument("--harness", metavar="<name>",
@@ -132,6 +136,38 @@ def install_skill(skill: registry.Skill, harness: harnesses.Harness, scope: str,
     return 0
 
 
+def uninstall_skill(name: str, harness: harnesses.Harness, scope: str) -> int:
+    """Remove one installed skill, with a skill-directory safety guard (SPEC item 6.6)."""
+    if scope == "global":
+        target_dir = harness.global_dir()
+    else:
+        target_dir = harness.project_dir(pathlib.Path.cwd())
+    target = target_dir / name
+    skill_md = target / "SKILL.md"
+    if not skill_md.is_file():
+        raise UsageError(f"{name!r} is not installed for {harness.name} "
+                         f"in {scope} scope; nothing to remove")
+    try:
+        data = registry.parse_frontmatter(skill_md.read_text(encoding="utf-8"),
+                                          origin=str(skill_md))
+    except registry.RegistryError as error:
+        raise UsageError(f"refusing to remove {target}: {error}") from error
+    if str(data["name"]) != name:
+        raise UsageError(f"refusing to remove {target}: its SKILL.md name "
+                         f"{data['name']!r} does not match the directory")
+    shutil.rmtree(target)
+    path = state.state_path()
+    entries = state.load(path)
+    kept = [entry for entry in entries
+            if (entry.get("name"), entry.get("harness"), entry.get("scope"))
+            != (name, harness.name, scope)]
+    if len(kept) != len(entries):
+        state.save(kept, path)
+    print(f"removed {name} {data['version']} ({harness.name}, {scope}) "
+          f"-> {skill_md}")
+    return 0
+
+
 def update_all() -> int:
     """Update every installed skill from the state file (SPEC section 7)."""
     path = state.state_path()
@@ -167,6 +203,15 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return update_all()
     if parsed.install and parsed.project:
         raise UsageError("pick one of --install or --project, not both")
+    if parsed.install and parsed.uninstall:
+        raise UsageError("pick one of --install or --uninstall, not both")
+    if parsed.uninstall:
+        if len(parsed.words) != 1:
+            raise UsageError("usage: phronesis <skill> --uninstall [--project] "
+                             "[--harness <name>]")
+        scope = "project" if parsed.project else "global"
+        harness = harnesses.lookup(parsed.harness)
+        return uninstall_skill(parsed.words[0], harness, scope)
     if parsed.install or parsed.project:
         if len(parsed.words) != 1:
             raise UsageError("usage: phronesis <skill> --install | --project [-f] "
