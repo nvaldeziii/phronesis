@@ -1,0 +1,5 @@
+pycodestyle>=2.11
+pymarkdownlnt>=0.9.20
+pyyaml>=6.0
+shellcheck-py>=0.10
+setuptools>=68
