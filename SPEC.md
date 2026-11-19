@@ -175,6 +175,11 @@ python-tdd   1.2.0    development
   directory path.
 - **4.6** Every category in use is offered by completion and by the
   `<category>` word (SPEC items 3.1, 3.8).
+- **4.7** Every bundled skill ships a `MEMORIES.md` memory template
+  beside its `SKILL.md` (the pattern of the `memory` skill, with the
+  skill's name substituted). The installed `MEMORIES.md` is maintained
+  locally; the bundle only provides the starting template (SPEC item
+  6.8). autotest enforces the file's presence (SPEC item 9.3).
 
 ## 5. Harnesses
 
@@ -225,6 +230,13 @@ python-tdd   1.2.0    development
   `(name, harness, scope)` is dropped (SPEC item 8.3), and one line is
   printed: `removed <name> <version> (<harness>, <scope>) -> <path>`.
   A missing state entry does not fail the removal.
+- **6.8** `MEMORIES.md` is add-only on install and update both: copied
+  from the bundle when the target has none, left untouched when it
+  has one, because the file is maintained locally and holds
+  machine-specific entries. `--force` does not change this.
+- **6.9** Uninstall removes the whole skill directory, and the
+  locally maintained `MEMORIES.md` dies with it; to keep the memory,
+  copy the file out before `--uninstall`.
 
 ## 7. Update
 
@@ -240,6 +252,12 @@ python-tdd   1.2.0    development
   stderr and are kept; the exit code stays 0.
 - **7.5** When the state file records nothing, `--update` prints
   `nothing installed` and exits 0.
+- **7.6** `--update` never overwrites an existing `MEMORIES.md`; it
+  adds the template only when the file is missing (SPEC item 6.8).
+- **7.7** A copy also heals legacy state: a nested
+  `<name>/<name>/` directory left inside the skill target by a
+  pre-0.3.0 `--update` that nested its copy is removed on the next
+  install or update of that skill.
 
 ## 8. State file
 
@@ -281,8 +299,9 @@ python-tdd   1.2.0    development
 - **9.2** `sanity`, `python_syntax`, `pycodestyle`, `shellcheck`,
   `frontmatter`, and `markdown` cover every script and markdown file
   in the repository as in the daedalus spec.
-- **9.3** `frontmatter` requires the SPEC item 4.2 keys and checks the
-  SPEC item 4.3 formats on every `skill/<name>/SKILL.md`.
+- **9.3** `frontmatter` requires the SPEC item 4.2 keys, checks the
+  SPEC item 4.3 formats on every `skill/<name>/SKILL.md`, and fails
+  when a skill directory lacks `MEMORIES.md` (SPEC item 4.7).
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 75 percent.
 - **9.5** `requirements.txt` pins the check dependencies and the test

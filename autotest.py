@@ -138,12 +138,14 @@ def check_frontmatter(path: pathlib.Path) -> int:
 
 
 def check_skills_dir() -> int:
-    """Every skill/<name>/ directory must contain a SKILL.md."""
+    """Every skill/<name>/ directory must contain SKILL.md and MEMORIES.md."""
     errors = 0
     for entry in sorted(SKILL_ROOT.iterdir()) if SKILL_ROOT.is_dir() else []:
-        if entry.is_dir() and not (entry / "SKILL.md").is_file():
-            logger.error(" [FAIL] skill '%s' has no SKILL.md", entry.name)
-            errors += 1
+        if entry.is_dir():
+            for required in ("SKILL.md", "MEMORIES.md"):
+                if not (entry / required).is_file():
+                    logger.error(" [FAIL] skill '%s' has no %s", entry.name, required)
+                    errors += 1
     return errors
 
 

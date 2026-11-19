@@ -91,11 +91,22 @@ def lookup_skill(name: str) -> registry.Skill:
     raise UsageError(f"unknown skill {name!r}; {hint}")
 
 
+MEMORY_FILE = "MEMORIES.md"
+
+
 def copy_skill(skill: registry.Skill, target_dir: pathlib.Path) -> pathlib.Path:
-    """Copy the whole bundled skill directory into target_dir/<name> (SPEC item 6.1)."""
+    """Copy the bundled skill directory; the memory file is add-only (SPEC item 6.8)."""
     destination = target_dir / skill.name
     target_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(skill.source_dir, destination, dirs_exist_ok=True)
+    shutil.copytree(skill.source_dir, destination, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(MEMORY_FILE))
+    memories = destination / MEMORY_FILE
+    bundled_memories = skill.source_dir / MEMORY_FILE
+    if not memories.is_file() and bundled_memories.is_file():
+        shutil.copy2(bundled_memories, memories)
+    legacy = destination / skill.name  # nested copy from a pre-0.3.0 --update
+    if legacy.is_dir():
+        shutil.rmtree(legacy)
     return destination / "SKILL.md"
 
 
@@ -181,7 +192,8 @@ def update_all() -> int:
             print(f"phronesis: skill {entry['name']!r} is no longer bundled; kept as is",
                   file=sys.stderr)
             continue
-        copy_skill(skill, pathlib.Path(entry["path"]).parent)
+        # path is <skills root>/<name>/SKILL.md: the root is two levels up
+        copy_skill(skill, pathlib.Path(entry["path"]).parent.parent)
         print(f"updated {skill.name} {entry['version']} -> {skill.version} "
               f"({entry['harness']}, {entry['scope']})")
         state.refresh_version(entries, entry, skill.version)

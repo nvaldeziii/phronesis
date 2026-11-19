@@ -19,11 +19,17 @@ reading only that file should be able to follow the skill.
    ---
    ```
 
-3. Write the instructions below the front matter. Cover identity,
+3. Add `skill/<name>/MEMORIES.md`: copy the template from
+   [skill/memory/MEMORIES.md](./skill/memory/MEMORIES.md) and
+   substitute the skill's name for `SKILL_NAME`. It is the starting
+   memory the installed skill uses; installs add it when missing and
+   never overwrite it ([SPEC.md items 6.8, 6.9](./SPEC.md)).
+
+4. Write the instructions below the front matter. Cover identity,
    rules, workflow, and examples; avoid references that only make
    sense inside your machine.
-4. Add the skill to the table in [README.md](./README.md).
-5. Run the checks. All of them must pass:
+5. Add the skill to the table in [README.md](./README.md).
+6. Run the checks. All of them must pass:
 
    ```bash
    python -m pip install -r requirements.txt
@@ -31,7 +37,7 @@ reading only that file should be able to follow the skill.
    python autotest.py
    ```
 
-6. Commit with a semantic message, e.g. `feat: add skill <name>`.
+7. Commit with a semantic message, e.g. `feat: add skill <name>`.
    A new category is announced to users the moment the skill is
    bundled, since `phronesis` lists it live.
 

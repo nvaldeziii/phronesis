@@ -162,14 +162,34 @@ def test_short_force_flag_matches_long(config, capsys):
 
 def test_update_refreshes_installed_skills(config, capsys):
     path = state.state_path()
+    skills_root = config.parent / "home" / ".vibe" / "skills"
     state.save([{"name": "python-tdd", "version": "1.0.0", "harness": "vibe",
                  "scope": "global",
-                 "path": str(config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md"),
+                 "path": str(skills_root / "python-tdd" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
-    code, out, _ = run(capsys, "--update")
+    (skills_root / "python-tdd").mkdir(parents=True)
+    (skills_root / "python-tdd" / "SKILL.md").write_text("-old one-\n",
+                                                         encoding="utf-8")
+    code, out, err = run(capsys, "--update")
     assert code == 0
     assert "1.0.0 -> 1.2.0" in out
     assert state.load(path)[0]["version"] == "1.2.0"
+    installed = (skills_root / "python-tdd" / "SKILL.md").read_text(
+        encoding="utf-8")
+    assert "-old one-" not in installed
+    assert installed == registry.SKILLS["python-tdd"].skill_md.read_text(
+        encoding="utf-8")
+
+
+def test_update_heals_a_legacy_nested_copy(config, capsys):
+    skills_root = config.parent / "home" / ".vibe" / "skills"
+    run(capsys, "python-tdd", "--install")
+    legacy = skills_root / "python-tdd" / "python-tdd"
+    shutil.copytree(registry.SKILLS["python-tdd"].source_dir, legacy)
+    code, _, _ = run(capsys, "--update")
+    assert code == 0
+    assert not legacy.exists()
+    assert (skills_root / "python-tdd" / "SKILL.md").is_file()
 
 
 def test_update_nothing_installed(config, capsys):
@@ -190,13 +210,15 @@ def test_update_warns_for_unbundled_skill(config, capsys):
 
 def test_update_reinstalls_a_missing_target(config, capsys, tmp_path):
     path = state.state_path()
+    skills_root = config.parent / "home" / ".vibe" / "skills"
     state.save([{"name": "python-tdd", "version": "1.1.0", "harness": "vibe",
                  "scope": "global",
-                 "path": str(config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md"),
+                 "path": str(skills_root / "python-tdd" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "--update")
     assert code == 0
     assert "1.1.0 -> 1.2.0" in out
+    assert (skills_root / "python-tdd" / "SKILL.md").is_file()
 
 
 def test_state_entries_unique_by_scope(config, capsys, tmp_path, monkeypatch):
@@ -296,3 +318,62 @@ def test_uninstall_of_unbundled_name_is_allowed(config, capsys):
     code, out, _ = run(capsys, "retired-skill", "--uninstall")
     assert code == 0
     assert not target.exists()
+
+
+# --- MEMORIES.md is add-only (SPEC items 4.7, 6.8, 6.9, 7.6)
+
+
+def test_every_bundled_skill_ships_a_memory_template():
+    for name, skill in registry.SKILLS.items():
+        assert (skill.source_dir / "MEMORIES.md").is_file(), name
+
+
+def test_install_adds_the_memory_template(config, capsys):
+    run(capsys, "python-tdd", "--install")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    assert memories.is_file()
+    assert "python-tdd Memories" in memories.read_text(encoding="utf-8")
+
+
+def test_reinstall_preserves_a_locally_edited_memory(config, capsys):
+    run(capsys, "python-tdd", "--install")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    memories.write_text("my precious local notes\n", encoding="utf-8")
+    code, _, _ = run(capsys, "python-tdd", "--install", "--force")
+    assert code == 0
+    assert memories.read_text(encoding="utf-8") == "my precious local notes\n"
+
+
+def test_update_preserves_a_locally_edited_memory(config, capsys):
+    run(capsys, "python-tdd", "--install")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    memories.write_text("keep me\n", encoding="utf-8")
+    state_path = state.state_path()
+    entries = state.load(state_path)
+    entries[0]["version"] = "1.0.0"
+    state.save(entries, state_path)
+    run(capsys, "--update")
+    assert memories.read_text(encoding="utf-8") == "keep me\n"
+    assert state.load(state_path)[0]["version"] == "1.2.0"
+
+
+def test_update_adds_a_missing_memory_file(config, capsys):
+    run(capsys, "python-tdd", "--install")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    memories.unlink()
+    run(capsys, "--update")
+    assert memories.is_file()
+    assert "python-tdd Memories" in memories.read_text(encoding="utf-8")
+
+
+def test_uninstall_takes_the_memory_with_it(config, capsys):
+    run(capsys, "python-tdd", "--install")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    assert memories.is_file()
+    run(capsys, "python-tdd", "--uninstall")
+    assert not memories.exists()
