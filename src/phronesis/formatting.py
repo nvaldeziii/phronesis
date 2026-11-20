@@ -74,15 +74,19 @@ def format_list(version_line: str, skills: list) -> str:
     name_width = column(["skill", *[s.name for s in entries]])
     version_width = column(["version", *[s.version for s in entries]], VERSION_COLUMN_MIN_WIDTH)
     category_width = column(["category", *[s.category for s in entries]])
+    source_width = column(["source", *[s.source for s in entries]])
     lines.append(f"{'skill':<{name_width}}  {'version':<{version_width}}"
-                 f"  {'category':<{category_width}}")
-    lines.append(f"{'-' * name_width}  {'-' * version_width}  {'-' * category_width}")
+                 f"  {'category':<{category_width}}"
+                 f"  {'source':<{source_width}}")
+    lines.append(f"{'-' * name_width}  {'-' * version_width}"
+                 f"  {'-' * category_width}  {'-' * source_width}")
     width = wrap_width()
     for skill in entries:
         lines.append("  ".join([
             cell(skill.name, name_width, NAME_COLOR),
             cell(skill.version, version_width, VERSION_COLOR),
             cell(skill.category, category_width, CATEGORY_COLOR),
+            cell(skill.source, source_width),
         ]))
         lines.extend(wrapped_description(skill.description, width))
     return "\n".join(lines)

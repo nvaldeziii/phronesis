@@ -1,4 +1,5 @@
-"""phronesis command line: list, install, update, and shell init (SPEC section 3).
+"""phronesis command line: catalog, search, install, update, uninstall,
+list, and shell init (SPEC sections 3 to 14).
 
 Parsed with argparse; completion via argcomplete; every observable
 behavior is stated in SPEC.md sections 3 to 7 and 13.
@@ -6,8 +7,10 @@ behavior is stated in SPEC.md sections 3 to 7 and 13.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import difflib
 import os
+import re
 import pathlib
 import shutil
 import sys
@@ -25,20 +28,21 @@ from phronesis import version
 from phronesis.formatting import (CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR,
                                   colorize, format_list)
 
-USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] [--init] "
-         "[--bashrc <path>] [--dry-run] [--harness <name>] "
-         "[<category|skill>] [--install | --uninstall] [--project] [-f]")
+USAGE = ("phronesis [-h] [--version] [--init] [--bashrc <path>] "
+         "[--dry-run] | phronesis <verb> [<args>]")
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
-PARSER_EPILOG = ("Forms: phronesis lists every skill; phronesis <category> "
-                 "filters the list; phronesis <skill> shows one skill; "
-                 "phronesis <skill> --install drafts, confirms, and "
-                 "installs it, a bare --project installs in the project "
-                 "only, and --uninstall removes it again; phronesis "
-                 "--update drafts and confirms the update of every "
-                 "installed skill; -f skips the confirmation; phronesis "
-                 "--init registers tab completion.")
+PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
+                 "search runs a regex over the catalog; show prints one "
+                 "skill card; install drafts, confirms, and installs a "
+                 "skill (--project scopes it); uninstall removes it "
+                 "again; update refreshes every installed skill or one; "
+                 "list shows every installation, tracked or not; "
+                 "add-source adds a source feed (planned, exits 2). "
+                 "install and update print a draft and ask [Y/n] unless "
+                 "-f / --force is passed. phronesis --init registers "
+                 "tab completion.")
 
 
 class UsageError(Exception):
@@ -54,22 +58,12 @@ class PhronesisParser(argparse.ArgumentParser):
 
 
 def build_parser() -> PhronesisParser:
-    """The phronesis parser (SPEC item 3.6)."""
-    parser = PhronesisParser(prog="phronesis", usage=USAGE, allow_abbrev=False,
-                             description=PARSER_DESCRIPTION, epilog=PARSER_EPILOG)
-    parser.add_argument("-l", "--list", action="store_true",
-                        help="list every bundled skill")
-    parser.add_argument("--version", action="store_true", help="print the installed version")
-    parser.add_argument("--update", action="store_true",
-                        help="update every skill recorded in the state file")
-    parser.add_argument("--install", action="store_true",
-                        help="install <skill> globally for the harness")
-    parser.add_argument("--uninstall", action="store_true",
-                        help="remove <skill> from the harness (global, or the project with --project)")
-    parser.add_argument("--project", action="store_true",
-                        help="scope --install or --uninstall to the project only")
-    parser.add_argument("-f", "--force", action="store_true",
-                        help="install or update without the confirmation prompt")
+    """The phronesis parser (SPEC items 3.1, 3.8)."""
+    parser = PhronesisParser(prog="phronesis", usage=USAGE,
+                             description=PARSER_DESCRIPTION,
+                             epilog=PARSER_EPILOG, allow_abbrev=False)
+    parser.add_argument("--version", action="store_true",
+                        help="print the installed version")
     parser.add_argument("--init", action="store_true",
                         help="register the argcomplete tab-completion hook "
                              "in the shell (section 13)")
@@ -78,14 +72,44 @@ def build_parser() -> PhronesisParser:
                         help="with --init: the target file (default ~/.bashrc)")
     parser.add_argument("--dry-run", action="store_true",
                         help="with --init: print the hook block, change nothing")
-    harness_action = parser.add_argument("--harness", metavar="<name>",
-                                         default="vibe",
-                                         choices=sorted(harnesses.HARNESS_REGISTRY),
-                                         help="target harness (default: vibe)")
-    words_action = parser.add_argument("words", nargs="*", metavar="<category|skill>",
-                                       help="a category label to filter, or a skill name")
+    verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
+
+    search = verbs.add_parser("search",
+                              help="regex search over the bundled skills")
+    search.add_argument("pattern", nargs="?", default=None,
+                        help="a regex over name, description, category")
+    show = verbs.add_parser("show", help="one skill card and an install hint")
+    show.add_argument("skill", metavar="<skill>")
+    install = verbs.add_parser("install", help="draft, confirm, install a skill")
+    install.add_argument("skill", metavar="<skill>")
+    install.add_argument("-f", "--force", action="store_true",
+                         help="run the plan without the confirmation")
+    install.add_argument("--project", action="store_true",
+                         help="install in the project only")
+    harness_action = install.add_argument("--harness", metavar="<name>",
+                                          default="vibe",
+                                          choices=sorted(
+                                              harnesses.HARNESS_REGISTRY),
+                                          help="target harness (default: vibe)")
+    uninstall = verbs.add_parser("uninstall", help="remove an installed skill")
+    uninstall.add_argument("skill", metavar="<skill>")
+    uninstall.add_argument("--project", action="store_true",
+                           help="remove from the project scope")
+    uninstall.add_argument("--harness", metavar="<name>", default="vibe",
+                           choices=sorted(harnesses.HARNESS_REGISTRY),
+                           help="target harness (default: vibe)"
+                           ).completer = completions.harness_completer
+    update = verbs.add_parser("update", help="update every installed skill, or one")
+    update.add_argument("skill", nargs="?", default=None, metavar="<skill>",
+                        help="limit the update to this skill")
+    update.add_argument("-f", "--force", action="store_true",
+                        help="run the plan without the confirmation")
+    verbs.add_parser("list", help="list every installation, tracked or not")
+    add_source = verbs.add_parser("add-source",
+                                  help="add a source feed (planned, not implemented)")
+    add_source.add_argument("ref", metavar="<path-or-url>",
+                            help="path or URL of a source JSON feed")
     harness_action.completer = completions.harness_completer
-    words_action.completer = completions.word_completer
     return parser
 
 
@@ -296,12 +320,27 @@ def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool) -> int:
     return 0
 
 
-def update_all(force: bool, ask=None) -> int:
-    """Draft, confirm, then update every installed skill (SPEC section 7)."""
+def update_all(force: bool, ask=None, name: str | None = None) -> int:
+    """Draft, confirm, then update installed skills (SPEC section 7).
+
+    With a skill word the update covers only the entries named after
+    it; a word with no tracked entry exits 2.
+    """
     if ask is None:
         ask = input
     path = state.state_path()
-    entries = state.load(path)
+    all_entries = state.load(path)
+    entries = all_entries
+    if name is not None:
+        # the selected entries are the same objects: refreshing a
+        # version and saving all_entries keeps every other record
+        entries = [entry for entry in all_entries if entry.get("name") == name]
+        if not entries:
+            tracked = sorted({entry["name"] for entry in all_entries})
+            matches = _close_matches(name, tracked)
+            hint = (f"; did you mean: {', '.join(matches)}"
+                    if matches else "")
+            raise UsageError(f"no tracked installation named {name!r}{hint}")
     if not entries:
         print("nothing installed")
         return 0
@@ -334,8 +373,8 @@ def update_all(force: bool, ask=None) -> int:
         copy_skill(skill, root)
         print(f"updated {skill.name} {entry['version']} -> {skill.version} "
               f"({entry['harness']}, {entry['scope']})")
-        state.refresh_version(entries, entry, skill.version)
-    state.save(entries, path)
+        state.refresh_version(all_entries, entry, skill.version)
+    state.save(all_entries, path)
     return 0
 
 
@@ -344,8 +383,109 @@ def show_skills(skills) -> None:
     print(format_list(f"Phronesis Version: {version()}", list(skills)))
 
 
+def search_skills(pattern: str | None) -> int:
+    """Regex search over the bundled catalog (SPEC item 3.4)."""
+    matcher = None
+    if pattern:
+        try:
+            matcher = re.compile(pattern, re.IGNORECASE)
+        except re.error as error:
+            raise UsageError(f"invalid regex {pattern!r}: {error}") from error
+    matches = []
+    for skill in sorted(registry.SKILLS.values(), key=lambda s: s.name):
+        if matcher is None or matcher.search(
+                f"{skill.name} {skill.description} {skill.category}"):
+            matches.append(skill)
+    if not matches:
+        print("no match")
+        return 0
+    show_skills(matches)
+    return 0
+
+
+@dataclasses.dataclass
+class InstalledRow:
+    """One installation row for `phronesis list` (SPEC items 3.9, 6.16)."""
+
+    name: str
+    version: str
+    category: str
+    source: str
+    skill_dir: pathlib.Path
+
+    @property
+    def description(self) -> str:
+        """The line under the row: the installed directory path."""
+        return str(self.skill_dir)
+
+
+def tracked_row(entry: dict) -> InstalledRow:
+    """One tracked entry as a row (SPEC items 6.16, 6.17)."""
+    skill_dir = pathlib.Path(entry["path"]).parent
+    bundled = registry.SKILLS.get(entry["name"])
+    category = "-"
+    if bundled is not None:
+        category = bundled.category
+    else:
+        skill_md = skill_dir / "SKILL.md"
+        try:
+            data = registry.parse_frontmatter(
+                skill_md.read_text(encoding="utf-8"), origin=str(skill_md))
+            category = str(data["category"])
+        except (registry.RegistryError, OSError):
+            pass
+    return InstalledRow(name=entry["name"], version=entry["version"],
+                        category=category,
+                        source="builtin" if bundled is not None else "unknown",
+                        skill_dir=skill_dir)
+
+
+def untracked_rows() -> list[InstalledRow]:
+    """Skill directories on disk with no state entry (SPEC item 6.16)."""
+    tracked = {(entry.get("name"), entry.get("harness"), entry.get("scope"))
+               for entry in state.load(state.state_path())}
+    rows = []
+    for harness in harnesses.HARNESS_REGISTRY.values():
+        for scope, root in (("global", harness.global_dir()),
+                            ("project",
+                             harness.project_dir(pathlib.Path.cwd()))):
+            if not root.is_dir():
+                continue
+            for item in sorted(root.iterdir()):
+                if (item.name, harness.name, scope) in tracked:
+                    continue
+                skill_md = item / "SKILL.md"
+                if not skill_md.is_file():
+                    continue
+                try:
+                    data = registry.parse_frontmatter(
+                        skill_md.read_text(encoding="utf-8"),
+                        origin=str(skill_md))
+                except (registry.RegistryError, OSError):
+                    continue
+                if str(data["name"]) != item.name:
+                    continue
+                rows.append(InstalledRow(name=item.name,
+                                         version=str(data["version"]),
+                                         category=str(data["category"]),
+                                         source="untracked", skill_dir=item))
+    return rows
+
+
+def list_installed() -> int:
+    """Every installation, tracked or not (SPEC items 6.16 to 6.17)."""
+    rows = [tracked_row(entry) for entry in state.load(state.state_path())]
+    rows.extend(untracked_rows())
+    if not rows:
+        print("nothing installed")
+        return 0
+    rows.sort(key=lambda row: (row.name, str(row.skill_dir)))
+    print(format_list(f"Phronesis Version: {version()}", rows))
+    return 0
+
+
 def dispatch(parsed: argparse.Namespace) -> int:
-    """Handle the parsed arguments (SPEC items 3.1 to 3.5, sections 6, 7, 13)."""
+    """Handle the parsed arguments (SPEC items 3.1, 3.8, sections 6, 7, 13)."""
     if parsed.version:
         print(f"phronesis {version()}")
         return 0
@@ -353,39 +493,35 @@ def dispatch(parsed: argparse.Namespace) -> int:
         raise UsageError("usage: phronesis --init [--bashrc <path>] [--dry-run]")
     if parsed.init:  # SPEC item 13.9
         return init_shell_completion(parsed.bashrc, parsed.dry_run)
-    if parsed.update:
-        return update_all(parsed.force)
-    if parsed.install and parsed.project:
-        raise UsageError("pick one of --install or --project, not both")
-    if parsed.install and parsed.uninstall:
-        raise UsageError("pick one of --install or --uninstall, not both")
-    if parsed.uninstall:
-        if len(parsed.words) != 1:
-            raise UsageError("usage: phronesis <skill> --uninstall [--project] "
-                             "[--harness <name>]")
-        scope = "project" if parsed.project else "global"
-        harness = harnesses.lookup(parsed.harness)
-        return uninstall_skill(parsed.words[0], harness, scope)
-    if parsed.install or parsed.project:
-        if len(parsed.words) != 1:
-            raise UsageError("usage: phronesis <skill> --install | --project "
-                             "[-f] [--harness <name>]")
-        scope = "global" if parsed.install else "project"
-        skill = lookup_skill(parsed.words[0])
-        harness = harnesses.lookup(parsed.harness)
-        return install_skills([skill], harness, scope, parsed.force)
-    if parsed.list or not parsed.words:
+    verb = parsed.verb
+    if verb is None:  # the bare call: the bundled catalog (SPEC item 3.1)
         show_skills(registry.SKILLS.values())
         return 0
-    word = parsed.words[0]
-    if word in registry.CATEGORIES and len(parsed.words) == 1:
-        show_skills(registry.skills_in_category(word).values())
+    if verb == "search":
+        return search_skills(parsed.pattern)
+    if verb == "show":
+        skill = lookup_skill(parsed.skill)
+        show_skills([skill])
+        print()
+        print(f"install: phronesis install {skill.name}")
         return 0
-    skill = lookup_skill(word)
-    show_skills([skill])
-    print()
-    print(f"install: phronesis {skill.name} --install --harness {parsed.harness}")
-    return 0
+    if verb == "install":
+        skill = lookup_skill(parsed.skill)
+        harness = harnesses.lookup(parsed.harness)
+        scope = "project" if parsed.project else "global"
+        return install_skills([skill], harness, scope, parsed.force)
+    if verb == "uninstall":
+        harness = harnesses.lookup(parsed.harness)
+        scope = "project" if parsed.project else "global"
+        return uninstall_skill(parsed.skill, harness, scope)
+    if verb == "update":
+        return update_all(parsed.force, name=parsed.skill)
+    if verb == "list":
+        return list_installed()
+    if verb == "add-source":  # SPEC section 14, planned
+        raise UsageError("add-source is not implemented yet (SPEC section "
+                         "14); sources are planned")
+    raise UsageError(f"unknown command {verb!r}")
 
 
 def main(argv: list[str] | None = None) -> int:

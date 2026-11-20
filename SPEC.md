@@ -20,6 +20,7 @@ behavior changes, then change the code and the tests to match.
 - [11. Implementation plan](#11-implementation-plan)
 - [12. Release](#12-release)
 - [13. Tab-completion init](#13-tab-completion-init)
+- [14. Sources](#14-sources-planned---not-implemented)
 
 <!-- toc-end -->
 
@@ -33,13 +34,15 @@ behavior changes, then change the code and the tests to match.
   them into an agent harness such as Vibe:
 
 ```text
-phronesis                                    list every skill
-phronesis <category>                         filter the list
-phronesis <skill>                            show one skill and an install hint
-phronesis <skill> --install [--harness <name>]   install globally
-phronesis <skill> --project [--harness <name>]   install in the project only
-phronesis --update                           update every installed skill
-phronesis --init                             register tab completion (section 13)
+phronesis                     list every bundled (builtin) skill
+phronesis search <regex>      regex search over name, description, category
+phronesis show <skill>        one skill card plus an install hint
+phronesis install <skill>     install the skill globally
+phronesis uninstall <skill>   remove the skill again
+phronesis update [skill]      update every installed skill, or one
+phronesis list                list every installed skill, tracked or not
+phronesis add-source <ref>    add a source feed (SPEC section 14, planned)
+phronesis --init              register tab completion (section 13)
 ```
 
 - **1.3** The tool is a pip or pipx package (section 10); after
@@ -91,78 +94,81 @@ phronesis/
 
 ## 3. Command line
 
-| Call | Result | Exit code |
-| --- | --- | --- |
-| `phronesis` | Version line, then every skill (SPEC items 3.3.1 to 3.3.5) | 0 |
-| `phronesis -l`, `phronesis --list` | Same as the bare call | 0 |
-| `phronesis <category>` | Version line, then the skills in that category | 0 |
-| `phronesis <skill>` | The one-row table for that skill plus an install hint | 0 |
-| `phronesis <skill> --install [-f] [--harness <name>]` | Draft, confirm, install globally (section 6) | 0, or 2 on error |
-| `phronesis <skill> --project [-f] [--harness <name>]` | Draft, confirm, install in the project only (section 6) | 0, or 2 on error |
-| `phronesis <skill> --uninstall [--project] [--harness <name>]` | Remove the skill and its state entry (SPEC items 6.6 to 6.7) | 0, or 2 on error |
-| `phronesis --update [-f]` | Draft, confirm, update every installed skill (section 7) | 0, or 2 on error |
-| `phronesis --init [--bashrc <path>] [--dry-run]` | Register the tab-completion hook (section 13) | 0, or 3 when the register script is missing |
-| `phronesis --version` | `phronesis <version>` | 0 |
-| `phronesis -h`, `phronesis --help` | Usage (SPEC item 3.8) | 0 |
-| Unknown option, category, or skill; unknown harness; `--bashrc`/`--dry-run` without `--init` | Error and close matches to stderr | 2 |
-
-- **3.1** One positional `<category|skill>` word is allowed. A token is
-  a category only when it matches a category in use; otherwise it is
-  treated as a skill name. Names and category labels must not collide
-  (SPEC item 4.6). With `--install` or `--project` the word must name
-  a single bundled skill: a category label, or any other non-skill
-  word, exits 2 with close matches (SPEC item 3.5) - there is no
-  category or `all` bulk install.
-- **3.2** `--install` and `--project` are mutually exclusive, and so are
-  `--install` and `--uninstall`; each needs a skill word; with neither
-  install nor uninstall option the call lists.
-  `--project` scopes `--uninstall` to the project (SPEC item 6.7).
-- **3.3** Listing format (bare, `--list`, filtered, one skill):
-  - **3.3.1** First line `Phronesis Version: <version>`. When at least
-    one skill is listed, a blank line and the table follow.
+- **3.1** The grammar is the package-manager style of winget/apt: a
+  subcommand verb followed by its arguments. Available verbs:
+  `search`, `show`, `install`, `uninstall`, `update`, `list`,
+  `add-source`. A bare `phronesis` with no verb still lists the
+  bundled (builtin) skills (SPEC item 3.3). Any other first word
+  is an unknown command: exit 2 with the known verbs on stderr.
+- **3.2** The old flag forms (`<skill> --install`, `--update`,
+  `--uninstall`, `-l` / `--list`, bare `<category>` filtering) were
+  removed with the package-manager refactor and are not aliases:
+  they exit 2 as unknown commands.
+- **3.3** Listing format (the bare call, `search`, `show`):
+  - **3.3.1** First line `Phronesis Version: <version>`. When at
+    least one skill is listed, a blank line and the table follow.
   - **3.3.2** The table has a header row `skill`, `version`,
-    `category`, then a rule row of `-` per column. Columns are
-    left-aligned, padded to the widest cell (header included), and
-    separated by two spaces. The `version` column is at least 7 wide.
+    `category`, `source`, then a rule row of `-` per column.
+    Columns are left-aligned, padded to the widest cell (header
+    included), and separated by two spaces. The `version` column
+    is at least 7 wide.
   - **3.3.3** One row per skill, sorted by name. `version` is the
-    front matter version, `category` the front matter category.
-  - **3.3.4** Under each row the description is wrapped to the terminal
-    width (at least 40 columns; 80 when the width cannot be read),
-    every line indented by 8 spaces. Long words and hyphenated words
-    are not split.
-  - **3.3.5** Color like daedalus: when enabled, the padded name cell
-    is green (`ESC[32m`), the version cell yellow (`ESC[33m`), the
-    category cell bright blue (`ESC[94m`), each followed by `ESC[0m`.
-    Enabled when `NO_COLOR` is unset or empty and either `FORCE_COLOR`
-    is non-empty or stdout is a terminal; a non-empty `NO_COLOR` wins.
+    front matter version, `category` the front matter category,
+    `source` the origin (`builtin`; SPEC section 14 extends this).
+  - **3.3.4** Under each row the description is wrapped to the
+    terminal width (at least 40 columns; 80 when the width cannot
+    be read), every line indented by 8 spaces. Long words and
+    hyphenated words are not split.
+  - **3.3.5** Color like daedalus: when enabled, the padded name
+    cell is green (`ESC[32m`), the version cell yellow (`ESC[33m`),
+    the category cell bright blue (`ESC[94m`), the source cell
+    plain, each colored cell followed by `ESC[0m`. Enabled when
+    `NO_COLOR` is unset or empty and either `FORCE_COLOR` is
+    non-empty or stdout is a terminal; a non-empty `NO_COLOR`
+    wins.
 
 ```text
-Phronesis Version: 0.1.0
+Phronesis Version: 0.7.0
 
-skill        version  category
------------  -------  ----------
-python-tdd   1.2.0    development
+skill        version  category     source
+-----------  -------  -----------  -------
+python-tdd   1.2.0    development  builtin
         Minimalist TDD architect for Python work
 ```
 
-- **3.4** `phronesis <skill>` (no install option) prints the filtered
-  table for that one skill, then a blank line and
-  `install: phronesis <skill> --install --harness <name>`.
-- **3.5** Unknown skill or empty category: exit 2 with close matches
-  on stderr (up to 3 candidates, similarity at least 0.6).
-- **3.6** `-h` / `--help` prints the argparse rendering of the parser
-  in SPEC item 3.10.
-- **3.7** The installed command is the entry point
-  `phronesis = phronesis.cli:main`; `python -m phronesis` from the
-  repository root works the same.
+- **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
+  over each bundled skill's concatenated name, description, and
+  category; the matches render as the SPEC item 3.3 table. Without
+  a pattern, every bundled skill matches (same as the bare call).
+  An invalid regex exits 2 with the compile error in the message.
+  No match prints `no match` and exits 0.
+- **3.5** In `install` and `show`, a word that names no bundled
+  skill exits 2 with close matches on stderr (up to 3 candidates,
+  similarity at least 0.6); the same holds for a word that names
+  no tracked installation in `update` and `uninstall`.
+- **3.6** `phronesis show <skill>` prints the one-row table for
+  that skill, then a blank line and
+  `install: phronesis install <skill>`.
+- **3.7** `-h` / `--help` prints the argparse rendering of the
+  parser; `--version` prints the installed distribution version;
+  when the metadata is missing, the version falls back to the
+  checkout `pyproject.toml`, else `unknown`. The installed command
+  is the entry point `phronesis = phronesis.cli:main`;
+  `python -m phronesis` works the same.
 - **3.8** Shell completion uses argcomplete and is off when the
-  package is not installed (guarded import). The completion candidates
-  are the category labels in use, the skill names, the `--harness`
-  choices, and `--install`, `--project`, `--force`, `-f`,
-  `--init`, `--bashrc`, `--dry-run`.
-- **3.9** `--version` prints the installed distribution version; when
-  the metadata is missing, the version falls back to the checkout
-  `pyproject.toml`, else `unknown`.
+  package is not installed (guarded import). The completion
+  candidates are the subcommand verbs, the `--harness` choices,
+  and the flags (`--version`, `--init`, `--bashrc`, `--dry-run`,
+  `-f` / `--force`, `--project`).
+  - **3.8.1** Skill names are deliberately not completed on any
+    argument: the catalog can grow large once sources exist (SPEC
+    section 14), and `search` is the discovery path (owner request
+    2026-11-20). Typing `<verb><TAB>` completes verbs and flags
+    only.
+- **3.9** `phronesis list` (SPEC items 6.16 to 6.17) prints one row
+  per installation; its table reuses the SPEC item 3.3 columns,
+  and the line under each row is the installed skill directory
+  path, wrapped and indented like a description.
 
 ## 4. Skill registry and front matter
 
@@ -209,7 +215,7 @@ python-tdd   1.2.0    development
 
 ## 6. Install and project
 
-- **6.1** `phronesis <skill> --install` copies the whole skill
+- **6.1** `phronesis install <skill>` copies the whole skill
   directory from the bundle into `harness.global_dir()/<name>/`;
   `--project` copies into `harness.project_dir(cwd)/<name>/`. Parent
   directories are created. The word must name one bundled skill
@@ -243,7 +249,7 @@ python-tdd   1.2.0    development
   `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`.
 - **6.5** A skill that is not bundled exits 2 with close matches
   (SPEC item 3.5).
-- **6.6** `phronesis <skill> --uninstall` removes the harness
+- **6.6** `phronesis uninstall <skill>` removes the harness
   target directory `harness.global_dir()/<name>/`, or the project one
   with `--project`. A safety guard runs first: the directory must hold
   a `SKILL.md` whose front matter parses and whose `name` equals the
@@ -259,7 +265,7 @@ python-tdd   1.2.0    development
   machine-specific entries. `--force` does not change this.
 - **6.9** Uninstall removes the whole skill directory, and the
   locally maintained `MEMORIES.md` dies with it; to keep the memory,
-  copy the file out before `--uninstall`.
+  copy the file out before `phronesis uninstall`.
 - **6.13** When the selected skill is already up to date, the run
   prints the SPEC item 6.2 up-to-date line, then `nothing to
   install`, and exits 0 without prompting (install-side mirror of
@@ -271,13 +277,29 @@ python-tdd   1.2.0    development
   already installed version bright blue (`ESC[94m`) for emphasis.
   Off means plain text. The `installed`/`updated` success lines
   (SPEC items 6.4, 7.2) stay plain.
-- **6.15** The `--update` draft lines (SPEC item 7.1) are colored by
+- **6.15** The `update` draft lines (SPEC item 7.1) are colored by
   the same rule: name green, recorded version bright blue,
   bundled version yellow.
 
+- **6.16** `phronesis list` prints one row per installation (SPEC
+  item 3.9): every entry from the state file (tracked), plus every
+  untracked installation - each registered harness's
+  `global_dir()` and `project_dir(cwd)` are scanned for
+  directories whose `SKILL.md` parses and whose front matter
+  `name` equals the directory name, and whose
+  `(name, harness, scope)` has no state entry. The table reuses
+  the SPEC item 3.3 columns; the line under each row is the
+  installed skill directory path. With nothing installed it
+  prints `nothing installed` and exits 0.
+- **6.17** The `source` column: `builtin` when the installation's
+  skill is bundled, `unknown` for a tracked entry whose skill is
+  no longer bundled, `untracked` for an install found on disk with
+  no state entry. The bundled catalog tables (bare call, `search`,
+  `show`) show `builtin` for every row.
+
 ## 7. Update
 
-- **7.1** `phronesis --update` loads the state file and drafts one
+- **7.1** `phronesis update [skill] [-f]` loads the state file and drafts one
   line per record before writing anything: `would update <name>
   <old> -> <new> (<harness>, <scope>)`, or `would reinstall <name>
   <version> (<harness>, <scope>)` when the recorded path is missing
@@ -285,25 +307,26 @@ python-tdd   1.2.0    development
   from stdin: `proceed with <N> update(s)? [Y/n]` with the same
   ruling as installs (SPEC items 6.2.1 to 6.2.3: the default is yes,
   anything else or end of stdin aborts with nothing written, and
-  `--force` skips the prompt; the draft is still printed).
+  `-f` / `--force` skips the prompt; the draft is still printed).
 - **7.2** After confirmation, per entry: copy the bundled directory
   over the recorded path, print
   `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`, and record the
   new version in the state.
 - **7.3** Entries whose local file is missing are reinstalled the same
-  way, so `--update` also repairs a broken tree.
+  way, so `phronesis update` also repairs a broken tree.
 - **7.4** Entries whose skill is no longer bundled print a warning to
   stderr and are kept; the exit code stays 0.
-- **7.5** When the state file records nothing, `--update` prints
+- **7.5** When the state file records nothing, `phronesis update` prints
   `nothing installed` and exits 0.
-- **7.6** `--update` never overwrites an existing `MEMORIES.md`; it
+- **7.6** `phronesis update` never overwrites an existing
+  `MEMORIES.md`; it
   adds the template only when the file is missing (SPEC item 6.8).
 - **7.7** A copy also heals legacy state: a nested
   `<name>/<name>/` directory left inside the skill target by a
-  pre-0.3.0 `--update` that nested its copy is removed on the next
+  pre-0.3.0 update that nested its copy is removed on the next
   install or update of that skill.
 - **7.8** When the state file records entries but none names a
-  bundled skill, `--update` prints the SPEC item 7.4 warnings, then
+  bundled skill, `phronesis update` prints the SPEC item 7.4 warnings, then
   `nothing to update`, and exits 0 without prompting: there is no
   plan to confirm.
 
@@ -336,9 +359,10 @@ python-tdd   1.2.0    development
 - **8.3** An entry is unique by `(name, harness, scope)`: reinstalling
   updates the entry instead of appending a new one. The `path` is the
   absolute `SKILL.md` path; `scope` is `global` or `project`.
-- **8.4** `--uninstall` drops the matching entry (SPEC item 6.7);
+- **8.4** `phronesis uninstall` drops the matching entry (SPEC item
+  6.7);
   a state entry whose files were removed by hand is reinstalled by
-  `--update` (SPEC item 7.3).
+  `phronesis update` (SPEC item 7.3).
 
 ## 9. Quality gates
 
@@ -483,3 +507,71 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 - **13.10** Only the target file is ever written (SPEC item 13.2
   block, SPEC item 13.4 target). No package installs, no system
   files.
+
+## 14. Sources (planned - not implemented)
+
+Everything in this section is design intent, recorded before
+implementation on purpose (owner request 2026-11-20). Until an
+item ships, the behavior it describes does not exist; `phronesis
+add-source <ref>` parses its argument and exits 2 with
+`add-source is not implemented yet` instead of doing anything.
+
+- **14.1** Beyond the wheel's bundled skills (`builtin`, SPEC item
+  6.17), phronesis will install skills from source feeds: JSON
+  documents describing installable skills. The bundled feed is
+  named `phronesis`; users add their own with
+  `phronesis add-source <path-or-url>` - a local JSON path or an
+  HTTP(S) URL pointing at one. Registered sources are stored in a
+  per-machine JSON file under the config directory (SPEC item 8.1
+  location, a sibling of `installed.json`).
+- **14.2** A feed document is a JSON object:
+
+  ```json
+  {
+    "source": "phronesis",
+    "skills": [
+      {
+        "name": "example",
+        "version": "1.0.0",
+        "description": "One line, shown in the catalog table",
+        "category": "documentation",
+        "install": {"type": "archive",
+                     "url": "https://host/example-1.0.0.zip"}
+      }
+    ]
+  }
+  ```
+
+  - **14.2.1** Front matter keys mirror the bundled contract of
+    SPEC item 4.2 (name, version, description, category), with the
+    same validation (`x.y.z`, kebab categories).
+  - **14.2.2** `install.type` is one of `builtin`
+    (references the wheel's own skills), `archive`
+    (a `.zip` or `.tar` fetched and extracted - the archive root
+    must contain `SKILL.md`; extraction refuses absolute paths,
+    `..`, and symlink escapes), or `git`
+    (a repository dedicated to exactly one skill; the clone is
+    pinned by a tag or commit hash in the feed, never a moving
+    branch alone).
+- **14.3** Every `search`, `install`, and `update` run reads the
+  registered sources first - a URL source is downloaded to a
+  cache directory under the config home, re-fetched per run
+  (caching headers respected when present). A source that cannot
+  be read or does not parse produces a stderr warning and is
+  skipped for that run; the exit code stays 0 unless the builtin
+  feed itself is broken (exit 2).
+- **14.4** Name collisions across sources are resolved by order:
+  `builtin` wins over every external source; otherwise earlier
+  registered sources win over later ones. The source column of a
+  collision shows the winning source.
+- **14.5** A skill installed from an external source records its
+  source in the state entry (a new `source` key, SPEC item 8.2)
+  and shows it in the SPEC item 6.17 source column; `update`
+  refreshes it from its origin feed. Installed-from-external
+  skills keep the SPEC item 6.8 `MEMORIES.md` add-only protection.
+- **14.6** `phronesis add-source <path-or-url>` validates that the
+  referenced document exists, downloads nothing but stores the
+  reference, and prints the source name. A `remove-source`
+  counterpart is planned. Removal of a source never uninstalls
+  the skills that came from it; they become `unknown` (SPEC item
+  6.17) and `update` keeps them as is (SPEC item 7.4).

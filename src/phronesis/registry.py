@@ -30,6 +30,7 @@ class Skill:
     description: str
     category: str
     source_dir: pathlib.Path
+    source: str = "builtin"
 
     @property
     def skill_md(self) -> pathlib.Path:

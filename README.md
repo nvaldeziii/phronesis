@@ -17,25 +17,34 @@ phronesis                    # list every bundled skill
 
 ## Command line
 
+The grammar follows winget/apt: a verb, then its arguments. The catalog
+tables show a `source` column; bundled skills are `builtin`.
+
 ```text
-phronesis                                    list every skill
-phronesis <category>                         filter the list
-phronesis <skill>                            show one skill and an install hint
-phronesis <skill> --install [--harness <name>]   install globally (~/.vibe/skills)
-phronesis <skill> --project [--harness <name>]   install in the project only (.vibe/skills)
-phronesis <skill> --uninstall              remove it again (project scope: add --project)
-phronesis --update                           update every installed skill
-phronesis --init                            register tab completion (bash)
+phronesis                     list every bundled (builtin) skill
+phronesis search <regex>      case-insensitive regex over name, description, category
+phronesis show <skill>        one skill card plus an install hint
+phronesis install <skill>     install globally (~/.vibe/skills; --project for .vibe/skills)
+phronesis uninstall <skill>   remove it again (--project for the project scope)
+phronesis update [skill]      update every installed skill, or just one
+phronesis list                list every installation, tracked or untracked
+phronesis add-source <ref>    add a source feed (planned; exits 2 for now)
+phronesis --init              register tab completion (bash)
 ```
 
-- `--install` and `--update` print a colored draft of what would happen
-  (skill names green, proposed versions yellow, the already installed
-  version bright blue), then one `proceed? [Y/n]` question (the default
-  is yes); `-f` / `--force` skips the confirmation and the draft runs as
-  planned. An installed skill shows as `would update <old> -> <new>`,
+- `install` and `update` print a colored draft (names green, proposed
+  versions yellow, an installed version bright blue), then one
+  `proceed? [Y/n]` question (the default is yes); `-f` / `--force`
+  skips it. An installed skill shows as `would update <old> -> <new>`,
   or as `already up to date` and is left untouched.
+- `phronesis list` shows one row per installation with its `source`:
+  `builtin`, `unknown` (tracked, no longer bundled), or `untracked`
+  (found in a skills directory with no state entry), and the skill
+  directory path under each row.
 - Installations are recorded in a per-machine state file
-  (`~/.config/phronesis/installed.json`), which powers `--update`.
+  (`~/.config/phronesis/installed.json`), which powers `update`.
+- External sources (JSON feeds with archive or git installs) and
+  `add-source` are planned: SPEC section 14 holds the design.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
   file, `--dry-run` prints the block without writing).

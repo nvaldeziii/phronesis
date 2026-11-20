@@ -3,10 +3,11 @@ import phronesis.formatting as fmt
 
 
 class FakeSkill:
-    def __init__(self, description):
+    def __init__(self, description, source="builtin"):
         self.name = "python-tdd"
         self.version = "1.2.0"
         self.category = "development"
+        self.source = source
         self.description = description
 
 
@@ -30,9 +31,9 @@ def test_table_header_and_row(monkeypatch):
     lines = out.splitlines()
     assert lines[0] == "Phronesis Version: 0.1.0"
     assert lines[1] == ""
-    assert lines[2].rstrip() == "skill       version  category"
-    assert lines[3].rstrip() == "----------  -------  -----------"
-    assert lines[4].rstrip() == "python-tdd  1.2.0    development"
+    assert lines[2].rstrip() == "skill       version  category     source"
+    assert lines[3].rstrip() == "----------  -------  -----------  -------"
+    assert lines[4].rstrip() == "python-tdd  1.2.0    development  builtin"
     assert lines[5] == fmt.DESCRIPTION_INDENT + "a description"
 
 
