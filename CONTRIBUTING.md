@@ -15,21 +15,33 @@ reading only that file should be able to follow the skill.
    name: <name>            # must equal the directory name
    version: x.y.z          # semantic, start at 1.0.0
    description: <one line> # what the skill is for
-   category: <kebab>      # lowercase label, used by `phronesis <category>`
+   category: <kebab>      # lowercase label, matched by `phronesis search`
    ---
    ```
 
-3. Add `skill/<name>/MEMORIES.md`: copy the template from
+3. Add the skill to `skill/builtin.json`, the packaged builtin
+   source feed ([SPEC.md item 14.1.2](./SPEC.md)); the row must
+   match the front matter exactly and carries no version:
+
+   ```json
+   {"id": "builtin.<name>", "name": "<name>",
+    "description": "<same as SKILL.md>", "category": "<same>",
+    "install": {"type": "local", "path": "<name>"}}
+   ```
+
+   The `builtin_feed` check fails the gate when a bundled skill
+   and its feed row drift apart.
+4. Add `skill/<name>/MEMORIES.md`: copy the template from
    [skill/memory/MEMORIES.md](./skill/memory/MEMORIES.md) and
    substitute the skill's name for `SKILL_NAME`. It is the starting
    memory the installed skill uses; installs add it when missing and
    never overwrite it ([SPEC.md items 6.8, 6.9](./SPEC.md)).
 
-4. Write the instructions below the front matter. Cover identity,
+5. Write the instructions below the front matter. Cover identity,
    rules, workflow, and examples; avoid references that only make
    sense inside your machine.
-5. Add the skill to the table in [README.md](./README.md).
-6. Run the checks. All of them must pass:
+6. Add the skill to the table in [README.md](./README.md).
+7. Run the checks. All of them must pass:
 
    ```bash
    python -m pip install -r requirements.txt
@@ -37,9 +49,111 @@ reading only that file should be able to follow the skill.
    python autotest.py
    ```
 
-7. Commit with a semantic message, e.g. `feat: add skill <name>`.
+8. Commit with a semantic message, e.g. `feat: add skill <name>`.
    A new category is announced to users the moment the skill is
    bundled, since `phronesis` lists it live.
+
+## Publishing through your own source
+
+You do not need to contribute to this repository: host your skill
+on your own git (or a zip archive) and publish a feed document
+people can register. A feed is one JSON file per source
+([SPEC.md item 14.2](./SPEC.md)):
+
+```json
+{
+  "source": "acme",
+  "skills": [
+    {
+      "id": "acme.frobnicate",
+      "name": "frobnicate",
+      "description": "Frobnicate a widget",
+      "category": "productivity",
+      "install": {
+        "type": "git",
+        "url": "https://git.example.org/acme/frobnicate-skill.git",
+        "ref": "v1.0.0"
+      }
+    }
+  ]
+}
+```
+
+- `id` is `<group>.<name>`; the group is your namespace, not the
+  source name.
+- No `version` anywhere: phronesis reads it live from the skill's
+  `SKILL.md` when it installs or updates, so it can never go
+  stale. (Catalog tables show `-` for remote entries until
+  installed.)
+- `install.type` is one of:
+  - `local` - a skill directory beside the feed file (offline
+    works: a USB stick, a checkout; this is how the builtin feed
+    works too)
+  - `archive` - an https or `file://` URL with a mandatory
+    64-hex `sha256`; extraction refuses absolute paths, `..`,
+    and symlink escapes
+  - `git` - a repository dedicated to exactly one skill, pinned
+    to a tag or a full commit hash, never a moving branch
+- The skill at the other end must pass the strict front matter
+  contract with a `name` matching the feed entry, or phronesis
+  refuses it and writes nothing.
+
+Users add your feed with `phronesis source add <path-or-url>`
+and install with `phronesis install <id>` (or `<name>
+--source <source>`).
+
+## How it fits together
+
+```text
+                    ┌─────────────────────────────────────┐
+                    │ the author (you)                    │
+                    │                                     │
+                    │ SKILL.md (name, version,            │
+                    │ description, category) + optional   │
+                    │ MEMORIES.md                         │
+                    └──────────────────┬───────────────────┘
+                                       │ publishes, tags v<x.y.z>
+                                       ▼
+     bundled skills         ┌────────────────────────────┐
+     (this repository,      │ a feed document (JSON)    │
+      skill/ +              │                          │
+      skill/builtin.json)   │ id, name, description,   │
+        │                   │ category, install { ... } │
+        │ 'builtin://'      └────────────┬───────────────┘
+        │                                │ https URL or a local path
+        │                                │ (`phronesis source add`)
+        ▼                                ▼
+┌────────────────────────────────────────────────────────────┐
+│ sources.json - the user's registry of feeds                 │
+│ {"sources": [{"name": "builtin", "ref": "builtin://"},      │
+│              {"name": "acme",  "ref": "https://..."}]}      │
+│ (missing or empty means the builtin default)               │
+└───────────────────────────┬────────────────────────────────┘
+                            │ read on every search, show,
+                            │ install, and update run
+                            ▼
+┌────────────────────────────────────────────────────────────┐
+│ phronesis                                                  │
+│                                                            │
+│  catalog / search / show  ──► one table over all feeds      │
+│        (live version for local feeds, '-' for remote)      │
+│                                                            │
+│  install <id-or-name> [--source <source>]                  │
+│  └─► fetch:  local = copy from a directory                  │
+│  │           archive = download + verify sha256, extract  │
+│  │           safely                                        │
+│  │           git = clone + checkout the pinned ref         │
+│  ├─► validate: strict front matter, name matches the entry │
+│  └─► copy into the harness (~/.vibe/skills/<name>/),        │
+│      MEMORIES.md add-only, record the state entry          │
+│                                                            │
+│  installed.json - (name, version, source, id, harness,     │
+│  scope, path) per install - powers update and list         │
+│                                                            │
+│  update ──► re-fetch each entry from its recorded source,  │
+│             print a draft, confirm, copy newer versions    │
+└────────────────────────────────────────────────────────────┘
+```
 
 ## Changing a skill
 
@@ -58,6 +172,8 @@ reading only that file should be able to follow the skill.
 - `shellcheck` — shell scripts lint clean
 - `frontmatter` — YAML header valid, `name`, `version`, and `category`
   correct
+- `builtin_feed` — `skill/builtin.json` lists exactly the bundled
+  skills, matching id, name, description, and category, no version
 - `markdown` — markdownlint (`md013` line length and `md033` inline
   HTML are ignored)
 - `pytest` — the suite in `test/`, coverage floor 75 percent
