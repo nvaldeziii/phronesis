@@ -400,7 +400,7 @@ def _extract_zip_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
 
 
 def _git_run(clone_dir: pathlib.Path | None, arguments: list[str],
-              what: str) -> subprocess.CompletedProcess:
+             what: str) -> subprocess.CompletedProcess:
     command = ["git", *(["-C", str(clone_dir)] if clone_dir else []), *arguments]
     try:
         run = subprocess.run(command, capture_output=True, text=True,
@@ -416,7 +416,7 @@ def _roller_ref(clone_dir: pathlib.Path) -> str | None:
     """The repository's newest pin when the entry carries no ref (14.2.2.3)."""
     for tag in ROLLER_TAGS:
         run = subprocess.run(["git", "-C", str(clone_dir), "tag", "-l", tag],
-                            capture_output=True, text=True, check=False)
+                             capture_output=True, text=True, check=False)
         if run.stdout.strip() == tag:
             return tag
     return None  # stay on the repository's default branch
