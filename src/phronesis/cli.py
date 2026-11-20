@@ -178,7 +178,7 @@ def copy_skill(skill: registry.Skill, target_dir: pathlib.Path) -> pathlib.Path:
     destination = target_dir / skill.name
     target_dir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(skill.source_dir, destination, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns(MEMORY_FILE))
+                    ignore=shutil.ignore_patterns(MEMORY_FILE, ".git"))
     memories = destination / MEMORY_FILE
     bundled_memories = skill.source_dir / MEMORY_FILE
     if not memories.is_file() and bundled_memories.is_file():
@@ -403,6 +403,13 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
         # path is <skills root>/<name>/SKILL.md: the root is two levels up
         root = pathlib.Path(entry["path"]).parent.parent
         updates.append((entry, skill, root, temp))
+    up_to_date = [entry for entry, skill, _root, _temp in updates
+                  if entry["version"] == skill.version
+                  and pathlib.Path(entry["path"]).is_file()]  # 7.9
+    updates = [row for row in updates if row[0] not in up_to_date]
+    for entry in up_to_date:
+        print(f"{entry['name']} {entry['version']} is already up to date "
+              f"({entry['harness']}, {entry['scope']})")
     if not updates:
         print("nothing to update")
         return 0

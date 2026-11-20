@@ -405,6 +405,15 @@ def test_unknown_category_word_with_install_exits_two(config, capsys):
 # --- update (SPEC section 7)
 
 
+def test_update_skips_a_current_skill_without_prompting(config, capsys):
+    run(capsys, "install", "python-tdd", "-f")
+    code, out, err = run(capsys, "update", "python-tdd")
+    assert code == 0  # SPEC item 7.9: same version, no prompt
+    assert "python-tdd 1.2.0 is already up to date" in out
+    assert "proceed" not in err
+    assert "nothing to update" in out
+
+
 def test_update_refreshes_installed_skills(config, capsys):
     path = state.state_path()
     skills_root = config.parent / "home" / ".vibe" / "skills"
@@ -427,9 +436,20 @@ def test_update_refreshes_installed_skills(config, capsys):
         encoding="utf-8")
 
 
+def _record_older_version(name, version="0.9.0"):
+    """Force a state entry older than the bundle, as a real update."""
+    path = state.state_path()
+    entries = state.load(path)
+    for entry in entries:
+        if entry["name"] == name:
+            entry["version"] = version
+    state.save(entries, path)
+
+
 def test_update_heals_a_legacy_nested_copy(config, capsys):
     skills_root = config.parent / "home" / ".vibe" / "skills"
     run(capsys, "install", "python-tdd", "-f")
+    _record_older_version("python-tdd")
     legacy = skills_root / "python-tdd" / "python-tdd"
     shutil.copytree(registry.SKILLS["python-tdd"].source_dir, legacy)
     code, _, _ = run(capsys, "update", "-f")
@@ -849,6 +869,7 @@ def test_update_preserves_a_locally_edited_memory(config, capsys):
 
 def test_update_adds_a_missing_memory_file(config, capsys):
     run(capsys, "install", "python-tdd", "-f")
+    _record_older_version("python-tdd")
     memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
                 / "MEMORIES.md")
     memories.unlink()

@@ -411,6 +411,13 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `<name>/<name>/` directory left inside the skill target by a
   pre-0.3.0 update that nested its copy is removed on the next
   install or update of that skill.
+- **7.9** An entry whose recorded version equals the live version
+  of its fetched skill, with its installed file present, prints
+  `<name> <version> is already up to date (<harness>, <scope>)`
+  and is skipped - like the SPEC item 6.2 up-to-date line, it is
+  never copied and never asked about. When no entry remains to
+  update or reinstall, the run prints `nothing to update` (the
+  SPEC item 7.8 wording) and exits 0 without prompting.
 - **7.8** When the state file records entries but none names a
   bundled skill, `phronesis update` prints the SPEC item 7.4 warnings, then
   `nothing to update`, and exits 0 without prompting: there is no
@@ -694,7 +701,8 @@ behavior with tests.
       entry gives one - must hold the `SKILL.md`.
     - **14.2.2.3** `git`: `url` plus `ref`, a tag or a full commit
       hash, never a moving branch alone; the fetch materializes
-      exactly that pinned tree (saved ref checked out git-way).
+      exactly that pinned tree (saved ref checked out git-way),
+      and the `.git` metadata never installs into a harness.
   - **14.2.3** Whatever the type, the fetched skill must pass the
     strict front matter contract (SPEC items 4.2, 4.3) before
     anything is installed, and its `name` must equal the entry's

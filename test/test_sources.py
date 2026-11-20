@@ -173,6 +173,8 @@ def test_install_from_a_git_source(config, tmp_path, capsys):
     assert "installed frobnicate 9.9.9" in out
     target = config / "home" / ".vibe" / "skills" / "frobnicate" / "SKILL.md"
     assert target.is_file()
+    assert not (config / "home" / ".vibe" / "skills" / "frobnicate"
+                / ".git").exists()  # SPEC item 14.2.2.3
 
 
 def test_install_from_an_archive_with_sha256(config, tmp_path, capsys):
