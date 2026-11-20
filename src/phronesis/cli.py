@@ -9,10 +9,13 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import difflib
+import json
 import os
 import re
 import pathlib
+import shlex
 import shutil
+import subprocess
 import sys
 
 try:  # SPEC item 1.5: completion is optional and never breaks the CLI
@@ -36,9 +39,11 @@ PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
                  "search runs a regex over the catalog; show prints one "
                  "skill card; install drafts, confirms, and installs a "
-                 "skill (--project scopes it); uninstall removes it "
+                 "skill by name or id (--project scopes it, --source "
+                 "picks the origin source); uninstall removes it "
                  "again; update refreshes every installed skill or one; "
                  "list shows every installation, tracked or not; "
+                 "edit-source opens the sources file in your editor; "
                  "add-source adds a source feed (planned, exits 2). "
                  "install and update print a draft and ask [Y/n] unless "
                  "-f / --force is passed. phronesis --init registers "
@@ -46,12 +51,13 @@ PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
 
 USAGE_VERBS = (
     ("catalog", "list every bundled (builtin) skill"),
-    ("search", "search skills by a regex over name, description, category"),
+    ("search", "search skills by a regex over name, id, description, category"),
     ("show", "show one skill card and the install hint"),
-    ("install", "install a skill (globally, or in the project)"),
+    ("install", "install a skill by name or id (globally, or in the project)"),
     ("uninstall", "remove an installed skill"),
     ("update", "update every installed skill, or one"),
     ("list", "list every installation, tracked or untracked"),
+    ("edit-source", "edit the sources file in your $VISUAL / $EDITOR"),
     ("add-source", "add a source feed (planned; exits 2)"),
 )
 
@@ -90,7 +96,7 @@ def build_parser() -> PhronesisParser:
     search = verbs.add_parser("search",
                               help="regex search over the bundled skills")
     search.add_argument("pattern", nargs="?", default=None,
-                        help="a regex over name, description, category")
+                        help="a regex over name, id, description, category")
     show = verbs.add_parser("show", help="one skill card and an install hint")
     show.add_argument("skill", metavar="<skill>")
     install = verbs.add_parser("install", help="draft, confirm, install a skill")
@@ -99,6 +105,10 @@ def build_parser() -> PhronesisParser:
                          help="run the plan without the confirmation")
     install.add_argument("--project", action="store_true",
                          help="install in the project only")
+    install.add_argument("--source", metavar="<source>", default="builtin",
+                         help="install from this origin source "
+                              "(default: builtin; SPEC item 3.11.2)"
+                         ).completer = completions.source_completer
     harness_action = install.add_argument("--harness", metavar="<name>",
                                           default="vibe",
                                           choices=sorted(
@@ -118,6 +128,8 @@ def build_parser() -> PhronesisParser:
     update.add_argument("-f", "--force", action="store_true",
                         help="run the plan without the confirmation")
     verbs.add_parser("list", help="list every installation, tracked or not")
+    verbs.add_parser("edit-source",
+                     help="edit the sources file in your $VISUAL / $EDITOR")
     add_source = verbs.add_parser("add-source",
                                   help="add a source feed (planned, not implemented)")
     add_source.add_argument("ref", metavar="<path-or-url>",
@@ -139,6 +151,22 @@ def lookup_skill(name: str) -> registry.Skill:
     matches = _close_matches(name, [*registry.SKILLS, *registry.CATEGORIES])
     hint = f"did you mean: {', '.join(matches)}" if matches else "run 'phronesis'"
     raise UsageError(f"unknown skill {name!r}; {hint}")
+
+
+def resolve_install_word(word: str, source: str) -> registry.Skill:
+    """The skill behind an install word and its --source (SPEC items 3.11.1, 3.11.3).
+
+    The word is a bare name or an id `<group>.<name>`; the id's group is
+    a namespace, not the source, and today only `builtin` exists. The
+    id and the source are independent: --source picks where to look.
+    """
+    if source != "builtin":  # SPEC item 3.11.3: no other source yet
+        raise UsageError(f"source {source!r} is not implemented yet "
+                         "(SPEC section 14)")
+    name = word
+    if "." in word:  # an id word: split off the group (SPEC item 3.11.1)
+        _group, _, name = word.partition(".")
+    return lookup_skill(name)
 
 
 MEMORY_FILE = "MEMORIES.md"
@@ -407,7 +435,7 @@ def search_skills(pattern: str | None) -> int:
     matches = []
     for skill in sorted(registry.SKILLS.values(), key=lambda s: s.name):
         if matcher is None or matcher.search(
-                f"{skill.name} {skill.description} {skill.category}"):
+                f"{skill.name} {skill.id} {skill.description} {skill.category}"):
             matches.append(skill)
     if not matches:
         print("no match")
@@ -421,6 +449,7 @@ class InstalledRow:
     """One installation row for `phronesis list` (SPEC items 3.9, 6.16)."""
 
     name: str
+    id: str
     version: str
     category: str
     source: str
@@ -447,7 +476,10 @@ def tracked_row(entry: dict) -> InstalledRow:
             category = str(data["category"])
         except (registry.RegistryError, OSError):
             pass
-    return InstalledRow(name=entry["name"], version=entry["version"],
+    return InstalledRow(name=entry["name"],
+                        id=bundled.id if bundled is not None
+                        else entry["name"],
+                        version=entry["version"],
                         category=category,
                         source="builtin" if bundled is not None else "unknown",
                         skill_dir=skill_dir)
@@ -482,6 +514,7 @@ def untracked_rows() -> list[InstalledRow]:
                 if data is None or str(data.get("name", "")) != item.name:
                     continue
                 rows.append(InstalledRow(name=item.name,
+                                         id=item.name,
                                          version=str(data.get("version")
                                                      or "unknown"),
                                          category=str(data.get("category")
@@ -500,6 +533,42 @@ def list_installed() -> int:
     rows.sort(key=lambda row: (row.name, str(row.skill_dir)))
     print(format_list(f"Phronesis Version: {version()}", rows))
     return 0
+
+
+SOURCES_NAME = "sources.json"
+SOURCES_SHAPE = ('{"sources": [{"name": "...", '
+                 '"ref": "<path-or-url>"}]}')
+FALLBACK_EDITOR = "vi"
+
+
+def sources_path() -> pathlib.Path:
+    """The sources file under the phronesis config directory (SPEC item 14.1)."""
+    return state.config_home() / "phronesis" / SOURCES_NAME
+
+
+def editor_command(path: pathlib.Path) -> list[str]:
+    """The editor plus the file path: $VISUAL, $EDITOR, else vi (SPEC item 14.7)."""
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") \
+        or FALLBACK_EDITOR
+    return [*shlex.split(editor), str(path)]
+
+
+def edit_source_file() -> int:
+    """Create the sources file when missing, then open it (SPEC item 14.7)."""
+    path = sources_path()
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"sources": []}, indent=2) + "\n",
+                        encoding="utf-8")
+        print(f"created {path} with an empty source list; expected shape:")
+        print(SOURCES_SHAPE)
+    command = editor_command(path)
+    try:
+        completed = subprocess.run(command, check=False)
+    except OSError as error:  # an editor that cannot launch exits 2 (14.7)
+        raise UsageError(f"editor {command[0]!r} cannot launch: {error}") \
+            from error
+    return completed.returncode
 
 
 def show_usage() -> None:
@@ -546,7 +615,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
         print(f"install: phronesis install {skill.name}")
         return 0
     if verb == "install":
-        skill = lookup_skill(parsed.skill)
+        skill = resolve_install_word(parsed.skill, parsed.source)
         harness = harnesses.lookup(parsed.harness)
         scope = "project" if parsed.project else "global"
         return install_skills([skill], harness, scope, parsed.force)
@@ -558,6 +627,8 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return update_all(parsed.force, name=parsed.skill)
     if verb == "list":
         return list_installed()
+    if verb == "edit-source":  # SPEC item 14.7: the shipped exception
+        return edit_source_file()
     if verb == "add-source":  # SPEC section 14, planned
         raise UsageError("add-source is not implemented yet (SPEC section "
                          "14); sources are planned")

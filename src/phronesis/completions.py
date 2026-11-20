@@ -13,3 +13,8 @@ from phronesis import harnesses
 def harness_completer(prefix: str, **_kwargs) -> list[str]:
     """Harness names for --harness (SPEC item 3.8)."""
     return sorted(name for name in harnesses.HARNESS_REGISTRY if name.startswith(prefix))
+
+
+def source_completer(prefix: str, **_kwargs) -> list[str]:
+    """Source names for install --source (SPEC items 3.8, 3.8.2, 14.1)."""
+    return [name for name in ("builtin",) if name.startswith(prefix)]

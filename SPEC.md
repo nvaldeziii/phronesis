@@ -98,7 +98,7 @@ phronesis/
 - **3.1** The grammar is the package-manager style of winget/apt: a
   subcommand verb followed by its arguments. Available verbs:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `add-source`. A bare `phronesis` with no verb prints
+  `list`, `edit-source`, `add-source`. A bare `phronesis` with no verb prints
   the apt-style usage block and exits 0 (SPEC item 3.10); the
   catalog listing lives in the `catalog` verb (SPEC item 3.1.1).
   Any other first word is an unknown command: exit 2 with the
@@ -112,14 +112,20 @@ phronesis/
 - **3.3** Listing format (`catalog`, `search`, `show`):
   - **3.3.1** First line `Phronesis Version: <version>`. When at
     least one skill is listed, a blank line and the table follow.
-  - **3.3.2** The table has a header row `skill`, `version`,
-    `category`, `source`, then a rule row of `-` per column.
+  - **3.3.2** The table has a header row `skill`, `id`,
+    `version`, `category`, `source`, then a rule row of `-` per
+    column.
     Columns are left-aligned, padded to the widest cell (header
     included), and separated by two spaces. The `version` column
     is at least 7 wide.
-  - **3.3.3** One row per skill, sorted by name. `version` is the
-    front matter version, `category` the front matter category,
-    `source` the origin (`builtin`; SPEC section 14 extends this).
+  - **3.3.3** One row per skill, sorted by name. `id` is the
+    skill's unique id `<group>.<name>`, a namespace that is NOT
+    the source (the winget `mozilla.firefox` pattern; SPEC items
+    3.11.1, 6.17.1); bundled skills use the group `builtin`, a
+    coincidence with the source name. `version` is the front
+    matter version, `category` the front matter category,
+    `source` the origin (where the skill came from: `builtin`;
+    SPEC section 14 extends this).
   - **3.3.4** Under each row the description is wrapped to the
     terminal width (at least 40 columns; 80 when the width cannot
     be read), every line indented by 8 spaces. Long words and
@@ -135,15 +141,15 @@ phronesis/
 ```text
 Phronesis Version: 0.7.0
 
-skill        version  category     source
------------  -------  -----------  -------
-python-tdd   1.2.0    development  builtin
+skill        id                 version  category     source
+-----------  -----------------  -------  -----------  -------
+python-tdd   builtin.python-tdd  1.2.0    development  builtin
         Minimalist TDD architect for Python work
 ```
 
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
-  over each bundled skill's concatenated name, description, and
-  category; the matches render as the SPEC item 3.3 table. Without
+  over each bundled skill's concatenated name, id, description,
+  and category; the matches render as the SPEC item 3.3 table. Without
   a pattern, every bundled skill matches (same as `catalog`).
   An invalid regex exits 2 with the compile error in the message.
   No match prints `no match` and exits 0.
@@ -164,7 +170,8 @@ python-tdd   1.2.0    development  builtin
   package is not installed (guarded import). The completion
   candidates are the subcommand verbs, the `--harness` choices,
   and the flags (`--version`, `--init`, `--bashrc`, `--dry-run`,
-  `-f` / `--force`, `--project`).
+  `-f` / `--force`, `--project`, `--source`; SPEC item 3.8.2 for
+  its values).
   - **3.8.1** Skill names are deliberately not completed on any
     argument: the catalog can grow large once sources exist (SPEC
     section 14), and `search` is the discovery path (owner request
@@ -182,9 +189,36 @@ python-tdd   1.2.0    development  builtin
   `Most used verbs:` followed by one indented line per verb in
   grammar order, each `<verb> - <one-line summary>`:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `add-source`. The block ends with the
+  `list`, `edit-source`, `add-source`. The block ends with the
   `phronesis <verb> --help` hint and the `phronesis --init` tab
   completion hint. The text is plain (no colors).
+  - **3.8.2** The `--source` flag of `install` (SPEC item 3.11.2)
+    completes the registered source names; until SPEC section 14
+    ships the only candidate is `builtin`.
+- **3.11** `install` takes one skill word and an optional
+  source: `install <id-or-name> [--source <source>]`. The id
+  identifies the skill; the source names its origin, and the two
+  are independent (SPEC item 3.3.3).
+  - **3.11.1** An id word (`builtin.memory`, the SPEC item 3.3.3
+    `<group>.<name>`) splits at the first dot into group and
+    name; a bare word is a plain skill name in the default
+    group. Today the only group is `builtin`, so a bare word and
+    its id resolve to the same bundled skill:
+    `install memory` == `install builtin.memory`.
+  - **3.11.2** `--source <name>` selects the origin source -
+    where to look the skill up - defaulting to `builtin`.
+    `install builtin.memory --source builtin` names the same
+    skill as `install builtin.memory`; once SPEC section 14
+    ships, `install mozilla.firefox-skill --source github` will
+    resolve that id inside the user's `github` feed. An id word
+    names the skill, not the source, so a group prefix never
+    implies one.
+  - **3.11.3** Only the `builtin` source exists while SPEC
+    section 14 has not shipped: `--source <other>` resolves to
+    exit 2 with `source <other> is not implemented yet` on
+    stderr. An id whose group is not `builtin` names no bundled
+    skill today, so it exits 2 with the SPEC item 3.5 close
+    matches.
 
 ## 4. Skill registry and front matter
 
@@ -242,8 +276,9 @@ python-tdd   1.2.0    development  builtin
 - **6.1** `phronesis install <skill>` copies the whole skill
   directory from the bundle into `harness.global_dir()/<name>/`;
   `--project` copies into `harness.project_dir(cwd)/<name>/`. Parent
-  directories are created. The word must name one bundled skill
-  (SPEC item 3.1).
+  directories are created. The word must name one bundled skill -
+  as a bare name or as its id, with the optional `--source`
+  of SPEC item 3.11 (SPEC item 3.1).
 - **6.2** Every install drafts its plan before writing anything. One
   draft line to stdout for the selected skill:
   `would install <name> <version> (<harness>, <scope>) -> <path>`
@@ -315,10 +350,11 @@ python-tdd   1.2.0    development  builtin
   skills written outside the phronesis contract, for example
   without `category`, are installations too), and whose
   `(name, harness, scope)` has no state entry. A missing
-  `version` cell shows `unknown`, a missing `category` cell `-`.  The table reuses
-  the SPEC item 3.3 columns; the line under each row is the
-  installed skill directory path. With nothing installed it
-  prints `nothing installed` and exits 0.
+  `version` cell shows `unknown`, a missing `category` cell `-`.
+  The table reuses the SPEC item 3.3 columns, with `id` per SPEC
+  item 6.17.1; the line
+  under each row is the installed skill directory path. With
+  nothing installed it prints `nothing installed` and exits 0.
   - **6.16.1** The scan deduplicates by resolved directory path:
   when `project_dir(cwd)` resolves to the same directory as a
   earlier-scanned root - for example running `list` from the home
@@ -331,6 +367,11 @@ python-tdd   1.2.0    development  builtin
   no longer bundled, `untracked` for an install found on disk with
   no state entry. The bundled catalog tables (`catalog`, `search`,
   `show`) show `builtin` for every row.
+  - **6.17.1** The `id` column (SPEC item 3.3.3) of a list row:
+  a bundled installation shows its `<group>.<name>` id
+  (`builtin.python-tdd`); a tracked entry whose skill left the
+  bundle, and an untracked install, have no known group, so
+  their id is the bare skill name (`ghost`, `homemade`).
 
 ## 7. Update
 
@@ -547,18 +588,24 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 
 Everything in this section is design intent, recorded before
 implementation on purpose (owner request 2026-11-20). Until an
-item ships, the behavior it describes does not exist; `phronesis
-add-source <ref>` parses its argument and exits 2 with
+item ships, the behavior it describes does not exist;
+`phronesis add-source <ref>` parses its argument and exits 2 with
 `add-source is not implemented yet` instead of doing anything.
+The one exception is `edit-source` (SPEC item 14.7), which
+shipped so users can lay out their sources by hand; the same
+exception applies to `install --source <name>` (SPEC item
+3.11.3).
 
 - **14.1** Beyond the wheel's bundled skills (`builtin`, SPEC item
   6.17), phronesis will install skills from source feeds: JSON
   documents describing installable skills. The bundled feed is
   named `phronesis`; users add their own with
-  `phronesis add-source <path-or-url>` - a local JSON path or an
-  HTTP(S) URL pointing at one. Registered sources are stored in a
-  per-machine JSON file under the config directory (SPEC item 8.1
-  location, a sibling of `installed.json`).
+  `phronesis add-source <path-or-url>` (planned) or by editing the
+  sources file by hand (SPEC item 14.7). Registered sources live
+  in `sources.json` under the phronesis config directory (SPEC
+  item 8.1): `{"sources": [{"name": "...", "ref": "<path-or-url>"}]}`.
+  Until section 14 ships, the file is only read by its editor -
+  search, install, and update ignore it.
 - **14.2** A feed document is a JSON object:
 
   ```json
@@ -610,3 +657,13 @@ add-source <ref>` parses its argument and exits 2 with
   counterpart is planned. Removal of a source never uninstalls
   the skills that came from it; they become `unknown` (SPEC item
   6.17) and `update` keeps them as is (SPEC item 7.4).
+- **14.7** `phronesis edit-source` (the apt `edit-sources` /
+  winget pattern) opens the sources file in the user's editor:
+  `$VISUAL`, else `$EDITOR`, else `vi`; the editor command may
+  carry arguments and is split on whitespace, the file path
+  appended. The run creates `sources.json` with
+  `{"sources": []}` when it does not exist (with a one-line hint
+  on the expected shape), then launches the editor and exits with
+  the editor's exit code; an editor that cannot launch exits 2.
+  The file is plain JSON: whatever the user writes stays; the
+  reading machinery arrives with the rest of section 14.

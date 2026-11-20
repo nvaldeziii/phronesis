@@ -12,6 +12,20 @@ def test_harness_completer_lists_registered():
     assert completions.harness_completer("") == ["vibe"]
 
 
+def test_source_completer_lists_registered():
+    # SPEC item 3.8.2: builtin is the only source until section 14 ships
+    assert completions.source_completer("") == ["builtin"]
+    assert completions.source_completer("b") == ["builtin"]
+    assert completions.source_completer("x") == []
+
+
+def test_source_argument_keeps_its_completer():
+    parser = cli.build_parser()
+    install = parser._subparsers._group_actions[0].choices["install"]
+    actions = [a for a in install._actions if a.dest == "source"]
+    assert actions and actions[0].completer is completions.source_completer
+
+
 def test_no_skill_argument_carries_a_completer():
     parser = cli.build_parser()
     for verb, args in parser._subparsers._group_actions[0].choices.items():

@@ -18,17 +18,21 @@ phronesis                    # list every bundled skill
 ## Command line
 
 The grammar follows winget/apt: a verb, then its arguments. The catalog
-tables show a `source` column; bundled skills are `builtin`.
+tables show an `id` and a `source` column; bundled skills have the id
+`builtin.<name>` and the source `builtin`.
 
 ```text
 phronesis                     usage block, apt style (version and the verbs)
 phronesis catalog             list every bundled (builtin) skill
-phronesis search <regex>      case-insensitive regex over name, description, category
+phronesis search <regex>      case-insensitive regex over name, id, description, category
 phronesis show <skill>        one skill card plus an install hint
-phronesis install <skill>     install globally (~/.vibe/skills; --project for .vibe/skills)
+phronesis install <skill>     install globally (~/.vibe/skills; --project for .vibe/skills);
+                              the word is a name or an id (builtin.memory), --source picks
+                              the origin source (builtin only, for now)
 phronesis uninstall <skill>   remove it again (--project for the project scope)
 phronesis update [skill]      update every installed skill, or just one
 phronesis list                list every installation, tracked or untracked
+phronesis edit-source         open the sources file in your $VISUAL / $EDITOR
 phronesis add-source <ref>    add a source feed (planned; exits 2 for now)
 phronesis --init              register tab completion (bash)
 ```
@@ -38,14 +42,18 @@ phronesis --init              register tab completion (bash)
   `proceed? [Y/n]` question (the default is yes); `-f` / `--force`
   skips it. An installed skill shows as `would update <old> -> <new>`,
   or as `already up to date` and is left untouched.
-- `phronesis list` shows one row per installation with its `source`:
-  `builtin`, `unknown` (tracked, no longer bundled), or `untracked`
-  (found in a skills directory with no state entry), and the skill
-  directory path under each row.
+- `phronesis list` shows one row per installation with its `id` and
+  `source`: a bundled install has the id `builtin.<name>`; an install
+  with no known group (tracked but no longer bundled, or found on
+  disk with no state entry) shows the bare name and the source
+  `unknown` or `untracked`, and the skill directory path under each
+  row.
 - Installations are recorded in a per-machine state file
   (`~/.config/phronesis/installed.json`), which powers `update`.
-- External sources (JSON feeds with archive or git installs) and
-  `add-source` are planned: SPEC section 14 holds the design.
+- External sources (JSON feeds with archive or git installs),
+  `add-source`, and reading the sources file are planned: SPEC
+  section 14 holds the design; `edit-source` ships so you can lay
+  your sources out by hand.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
   file, `--dry-run` prints the block without writing).
@@ -55,9 +63,9 @@ The example table:
 ```text
 Phronesis Version: 0.1.0
 
-skill        version  category
------------  -------  ----------
-python-tdd   1.2.0    development
+skill        id                 version  category     source
+-----------  -----------------  -------  -----------  -------
+python-tdd   builtin.python-tdd 1.2.0    development  builtin
         Minimalist TDD architect for Python work
 ```
 

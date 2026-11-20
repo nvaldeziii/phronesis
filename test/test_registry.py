@@ -57,6 +57,14 @@ def test_categories_list_the_packed_skills():
     assert "linux-server-hardening" in registry.CATEGORIES["security"]
 
 
+def test_skill_id_is_the_builtin_group_plus_name():
+    # SPEC item 3.3.3: id is <group>.<name>, NOT the source; the
+    # bundled group is `builtin` - a coincidence with the source name
+    for name, skill in registry.SKILLS.items():
+        assert skill.id == f"builtin.{name}"
+        assert skill.group == "builtin"
+
+
 def test_skills_in_category_filters_by_label():
     assert registry.skills_in_category("development") == {"python-tdd": registry.SKILLS["python-tdd"]}
     assert registry.skills_in_category("security") == {

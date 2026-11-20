@@ -31,11 +31,22 @@ class Skill:
     category: str
     source_dir: pathlib.Path
     source: str = "builtin"
+    group: str = "builtin"
 
     @property
     def skill_md(self) -> pathlib.Path:
         """Path of the bundled SKILL.md."""
         return self.source_dir / "SKILL.md"
+
+    @property
+    def id(self) -> str:
+        """The unique id `<group>.<name>` (SPEC item 3.3.3).
+
+        The group is a namespace, NOT the source (the winget
+        `mozilla.firefox` pattern); bundled skills use `builtin`, a
+        coincidence with the source name.
+        """
+        return f"{self.group}.{self.name}"
 
 
 def parse_frontmatter(text: str, origin: str = "skill") -> dict:

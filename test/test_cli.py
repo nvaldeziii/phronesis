@@ -1,7 +1,8 @@
 """CLI tests: catalog, search, show, install, update, uninstall, list,
-init (SPEC sections 3, 6, 7, 13, package-manager grammar)."""
+edit-source, init (SPEC sections 3, 6, 7, 13, package-manager grammar)."""
 import json
 import shutil
+import sys
 
 import pytest
 
@@ -37,7 +38,7 @@ def test_bare_call_prints_the_usage_block(config, capsys):
     assert "Usage: phronesis [options] <verb> [<args>]" in out
     assert "Most used verbs:" in out
     for verb in ("catalog", "search", "show", "install", "uninstall",
-                 "update", "list", "add-source"):
+                 "update", "list", "edit-source", "add-source"):
         assert f"  {verb} - " in out
     assert "phronesis <verb> --help" in out
     assert "phronesis --init" in out
@@ -49,6 +50,7 @@ def test_catalog_lists_every_skill(config, capsys):
     assert out.startswith("Phronesis Version:")
     assert "python-tdd" in out and "1.2.0" in out and "development" in out
     assert "builtin" in out and "source" in out
+    assert "builtin.python-tdd" in out  # the id column (SPEC item 3.3.3)
     assert "fiona" in out
 
 
@@ -93,6 +95,14 @@ def test_search_matches_description_text(config, capsys):
     code, out, _ = run(capsys, "search", "llm-wiki")
     assert code == 0
     assert "fiona" in out
+
+
+def test_search_matches_the_id_text(config, capsys):
+    code, out, _ = run(capsys, "search", "^python-tdd builtin.python")
+    assert code == 0
+    assert "python-tdd" in out
+    assert "builtin.python-tdd" in out
+    assert "fiona" not in out
 
 
 def test_search_regex_over_category(config, capsys):
@@ -160,6 +170,47 @@ def test_install_writes_skill_and_state(config, capsys):
     assert [e["name"] for e in entries] == ["python-tdd"]
     assert entries[0]["version"] == "1.2.0"
     assert entries[0]["scope"] == "global"
+
+
+# --- install by id and source (SPEC items 3.11, 3.11.1 to 3.11.3)
+
+
+def test_install_by_id_installs_the_bundled_skill(config, capsys):
+    code, out, _ = run(capsys, "install", "builtin.python-tdd", "-f")
+    assert code == 0
+    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    assert (target / "SKILL.md").is_file()
+    assert "installed python-tdd" in out
+
+
+def test_install_id_and_bare_name_are_the_same_skill(config, capsys):
+    code, _, _ = run(capsys, "install", "memory", "-f")
+    assert code == 0
+    code, out, _ = run(capsys, "install", "builtin.memory", "-f")
+    assert code == 0
+    assert "memory 1.0.1 is already up to date" in out
+
+
+def test_install_with_explicit_builtin_source_works(config, capsys):
+    code, out, _ = run(capsys, "install", "builtin.memory",
+                       "--source", "builtin", "-f")
+    assert code == 0
+    assert "installed memory" in out
+
+
+def test_install_with_another_source_exits_two(config, capsys):
+    code, _, err = run(capsys, "install", "memory", "--source", "github", "-f")
+    assert code == 2
+    assert "source 'github'" in err
+    assert "not implemented yet" in err
+    target = config.parent / "home" / ".vibe" / "skills" / "memory"
+    assert not target.exists()
+
+
+def test_install_id_with_unknown_group_is_an_unknown_skill(config, capsys):
+    code, _, err = run(capsys, "install", "mozilla.firefox", "-f")
+    assert code == 2
+    assert "unknown skill" in err
 
 
 def test_project_install_lands_in_the_project(config, capsys, tmp_path, monkeypatch):
@@ -512,6 +563,7 @@ def test_list_shows_tracked_and_untracked(config, capsys):
     code, out, _ = run(capsys, "list")
     assert code == 0
     assert "python-tdd" in out and "builtin" in out
+    assert "builtin.python-tdd" in out  # the id of a bundled install (6.17.1)
     assert "memory" in out and "untracked" in out
     assert str(untracked) in out
 
@@ -525,6 +577,7 @@ def test_list_keeps_a_tracked_entry_whose_skill_left_the_bundle(
     code, out, _ = run(capsys, "list")
     assert code == 0
     assert "ghost" in out and "unknown" in out
+    assert "unknown.ghost" not in out  # no known group: bare name (6.17.1)
 
 
 def test_list_includes_project_scope_installs(config, capsys, tmp_path,
@@ -568,6 +621,64 @@ def test_add_source_is_not_implemented(config, capsys):
     code, _, err = run(capsys, "add-source", "https://example.net/feed.json")
     assert code == 2
     assert "not implemented" in err
+
+
+# --- edit-source (SPEC item 14.7)
+
+
+def sources_path(config):
+    return config / "phronesis" / "sources.json"
+
+
+def test_edit_source_creates_the_file_and_opens_the_editor(
+        config, capsys, monkeypatch):
+    monkeypatch.setenv("EDITOR", "true")
+    code, out, _ = run(capsys, "edit-source")
+    assert code == 0
+    data = json.loads(sources_path(config).read_text(encoding="utf-8"))
+    assert data == {"sources": []}
+    assert "created" in out and str(sources_path(config)) in out
+
+
+def test_edit_source_exits_with_the_editors_code(config, capsys, monkeypatch):
+    monkeypatch.setenv("EDITOR", "false")
+    code, _, _ = run(capsys, "edit-source")
+    assert code == 1
+    assert json.loads(sources_path(config).read_text(encoding="utf-8")) == {
+        "sources": []}
+
+
+def test_edit_source_prefers_visual_over_editor(config, capsys, monkeypatch):
+    monkeypatch.setenv("VISUAL", "false")
+    monkeypatch.setenv("EDITOR", "true")
+    code, _, _ = run(capsys, "edit-source")
+    assert code == 1  # VISUAL (`false`) ran, not EDITOR (`true`)
+
+
+def test_edit_source_keeps_an_existing_file(config, capsys, monkeypatch):
+    sources_path(config).parent.mkdir(parents=True)
+    sources_path(config).write_text(
+        '{"sources": [{"name": "mine", "ref": "/tmp/mine.json"}]}',
+        encoding="utf-8")
+    monkeypatch.setenv("EDITOR", "true")
+    code, out, _ = run(capsys, "edit-source")
+    assert code == 0
+    assert "created" not in out
+    assert "mine" in sources_path(config).read_text(encoding="utf-8")
+
+
+def test_edit_source_splits_editor_arguments(config, capsys, monkeypatch):
+    monkeypatch.setenv("EDITOR", f"{sys.executable} -c pass")
+    code, _, _ = run(capsys, "edit-source")
+    assert code == 0  # the editor command with an argument launched fine
+
+
+def test_edit_source_editor_that_cannot_launch_exits_two(
+        config, capsys, monkeypatch):
+    monkeypatch.setenv("EDITOR", "/nonexistent/editor-binary")
+    code, _, err = run(capsys, "edit-source")
+    assert code == 2
+    assert "/nonexistent/editor-binary" in err
 
 
 # --- state (SPEC section 8)
@@ -805,6 +916,7 @@ def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
     code, out, _ = run(capsys, "list")
     assert code == 0
     assert "homemade" in out and "untracked" in out
+    assert "untracked.homemade" not in out  # no known group (SPEC 6.17.1)
     assert "0.9.0" in out
     row = [line for line in out.splitlines() if line.startswith("homemade")][0]
     assert " - " in row  # the missing category renders as a dash cell
