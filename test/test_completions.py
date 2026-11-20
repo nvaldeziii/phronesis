@@ -3,10 +3,11 @@ from phronesis import completions
 from phronesis import registry
 
 
-def test_word_completer_offers_categories_and_skills():
+def test_word_completer_offers_categories_skills_and_all():
     candidates = completions.word_completer("")
     assert set(registry.CATEGORIES) <= set(candidates)
     assert "python-tdd" in candidates
+    assert "all" in candidates
 
 
 def test_word_completer_respects_the_prefix():

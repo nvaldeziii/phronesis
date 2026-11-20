@@ -1,12 +1,13 @@
-"""phronesis command line: list, install, and update skills (SPEC section 3).
+"""phronesis command line: list, install, update, and shell init (SPEC section 3).
 
 Parsed with argparse; completion via argcomplete; every observable
-behavior is stated in SPEC.md sections 3 to 7.
+behavior is stated in SPEC.md sections 3 to 7 and 13.
 """
 from __future__ import annotations
 
 import argparse
 import difflib
+import os
 import pathlib
 import shutil
 import sys
@@ -23,17 +24,21 @@ from phronesis import state
 from phronesis import version
 from phronesis.formatting import format_list
 
-USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] "
-         "[--harness <name>] [<category|skill>] [--install | --uninstall] "
-         "[--project] [-f]")
+USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] [--init] "
+         "[--bashrc <path>] [--dry-run] [--harness <name>] "
+         "[<category|all|skill>] [--install | --uninstall] [--project] [-f]")
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
-PARSER_EPILOG = ("Forms: phronesis lists every skill; phronesis <category> filters "
-                 "the list; phronesis <skill> shows one skill; phronesis <skill> "
-                 "--install installs it and --uninstall removes it, --project "
-                 "scopes either to the project; phronesis --update refreshes "
-                 "every installed skill.")
+PARSER_EPILOG = ("Forms: phronesis lists every skill; phronesis <category> "
+                 "filters the list; phronesis all is the bare call; phronesis "
+                 "<skill> shows one skill; phronesis <skill|category|all> "
+                 "--install drafts, confirms, and installs one skill, a "
+                 "whole category, or everything (a bare --project installs "
+                 "in the project only); --uninstall removes one skill; "
+                 "phronesis --update drafts and confirms the update of "
+                 "every installed skill; -f skips the confirmation; "
+                 "phronesis --init registers tab completion.")
 
 
 class UsageError(Exception):
@@ -65,6 +70,14 @@ def build_parser() -> PhronesisParser:
                         help="scope --install or --uninstall to the project only")
     parser.add_argument("-f", "--force", action="store_true",
                         help="install or update without the confirmation prompt")
+    parser.add_argument("--init", action="store_true",
+                        help="register the argcomplete tab-completion hook "
+                             "in the shell (section 13)")
+    parser.add_argument("--bashrc", metavar="<path>", type=pathlib.Path,
+                        default=None,
+                        help="with --init: the target file (default ~/.bashrc)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --init: print the hook block, change nothing")
     harness_action = parser.add_argument("--harness", metavar="<name>",
                                          default="vibe",
                                          choices=sorted(harnesses.HARNESS_REGISTRY),
@@ -120,31 +133,52 @@ def installed_version(skill_md: pathlib.Path) -> str:
     return str(data["version"])
 
 
-def install_skill(skill: registry.Skill, harness: harnesses.Harness, scope: str,
-                  force: bool, ask=None) -> int:
-    """Install one skill, prompting when the target exists (SPEC section 6)."""
+def install_skills(skills, harness: harnesses.Harness, scope: str,
+                   force: bool, ask=None) -> int:
+    """Draft, confirm, then install the skills (SPEC section 6)."""
     if ask is None:
         ask = input
     if scope == "global":
-        target_dir = harness.global_dir()
+        root = harness.global_dir()
     else:
-        target_dir = harness.project_dir(pathlib.Path.cwd())
-    skill_md = target_dir / skill.name / "SKILL.md"
-    if skill_md.is_file() and not force:
-        try:
-            answer = ask(f"skill installed as {installed_version(skill_md)}, "
-                         f"bundle has {skill.version}. update? [y/N] ")
-        except EOFError:  # SPEC item 6.2.2: end of stdin leaves the target untouched
-            answer = ""
-        if answer.strip().lower() != "y":
-            print("skipped")
-            return 0
-    skill_md = copy_skill(skill, target_dir)
+        root = harness.project_dir(pathlib.Path.cwd())
+    plans = []
+    for skill in sorted(skills, key=lambda item: item.name):
+        skill_md = root / skill.name / "SKILL.md"
+        existing = installed_version(skill_md) if skill_md.is_file() else None
+        plans.append((skill, root, existing))
+    for skill, _root, existing in plans:
+        line = (f"would install {skill.name} {skill.version} "
+                f"({harness.name}, {scope}) -> "
+                f"{root / skill.name / 'SKILL.md'}")
+        if existing is not None:
+            line += f" (installed: {existing})"
+        print(line)
+    if not confirm("install", len(plans), force, ask):
+        print("aborted")
+        return 0
     path = state.state_path()
-    entries = state.record(state.load(path), skill, harness.name, scope, skill_md)
+    entries = state.load(path)
+    for skill, _root, _existing in plans:
+        skill_md = copy_skill(skill, root)
+        entries = state.record(entries, skill, harness.name, scope, skill_md)
+        print(f"installed {skill.name} {skill.version} "
+              f"({harness.name}, {scope}) -> {skill_md}")
     state.save(entries, path)
-    print(f"installed {skill.name} {skill.version} ({harness.name}, {scope}) -> {skill_md}")
     return 0
+
+
+def confirm(plan: str, count: int, force: bool, ask) -> bool:
+    """One [Y/n] question on stderr; the empty default is yes (SPEC item 6.2)."""
+    if force:
+        return True
+    print(f"proceed with {count} {plan}(s)? [Y/n] ", end="",
+          file=sys.stderr, flush=True)
+    try:
+        answer = ask("").strip().lower()
+    except EOFError:  # SPEC item 6.2.2: end of stdin means no
+        return False
+    return answer in ("", "y", "yes")
 
 
 def uninstall_skill(name: str, harness: harnesses.Harness, scope: str) -> int:
@@ -179,21 +213,100 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str) -> int:
     return 0
 
 
-def update_all() -> int:
-    """Update every installed skill from the state file (SPEC section 7)."""
+# --- tab-completion init (SPEC section 13, daedalus init pattern)
+
+INIT_MARKER_BEGIN = "# BEGIN phronesis init: argcomplete"
+INIT_MARKER_END = "# END phronesis init: argcomplete"
+EXIT_NO_REGISTER = 3
+
+
+def register_script_path() -> pathlib.Path | None:
+    """This interpreter's register-python-argcomplete (SPEC item 13.3)."""
+    beside = (pathlib.Path(sys.executable).parent
+              / "register-python-argcomplete")
+    # No resolve(): a venv python is a symlink into the system install;
+    # resolving it would look beside the wrong python.
+    if beside.is_file():
+        return beside
+    found = shutil.which("register-python-argcomplete")
+    return pathlib.Path(found) if found else None
+
+
+def build_hook_block(register_path: pathlib.Path) -> str:
+    """The managed hook block for one register path (SPEC item 13.2)."""
+    line = f"eval \"$('{register_path}' phronesis)\""
+    return f"{INIT_MARKER_BEGIN}\n{line}\n{INIT_MARKER_END}\n"
+
+
+def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool) -> int:
+    """Register the argcomplete hook in the shell (SPEC section 13)."""
+    if os.name != "posix":  # SPEC item 13.8
+        print("nothing to do: tab completion is bash/zsh only")
+        return 0
+    register = register_script_path()
+    if register is None:  # SPEC item 13.3
+        print(f"phronesis: register-python-argcomplete not found next to "
+              f"python ({sys.executable}) nor on PATH; reinstall phronesis "
+              f"(argcomplete is a declared dependency)", file=sys.stderr)
+        return EXIT_NO_REGISTER
+    target = bashrc if bashrc is not None else pathlib.Path.home() / ".bashrc"
+    if bashrc is None and os.environ.get("SHELL", "").endswith("zsh"):
+        print("phronesis: SHELL is zsh: bash-completion emulation needs "
+              "'autoload -U bashcompinit' and 'bashcompinit' before the "
+              "hook", file=sys.stderr)
+    existing = (target.read_text(encoding="utf-8") if target.exists() else "")
+    if INIT_MARKER_BEGIN in existing:  # SPEC item 13.5
+        print(f"already enabled: {INIT_MARKER_BEGIN} found in {target}")
+        return 0
+    block = build_hook_block(register)
+    if dry_run:  # SPEC item 13.7
+        print(block, end="")
+        print(f"dry run: would append the block to {target}")
+        return 0
+    content = existing
+    if content and not content.endswith("\n"):
+        content += "\n"  # never glue the marker onto a line
+    if content.strip():
+        content += "\n"  # blank line before the block (SPEC item 13.4)
+    target.write_text(content + block, encoding="utf-8")
+    print(f"registered tab completion for phronesis in {target}")
+    print("activate it now with: exec bash   (or open a new shell)")
+    return 0
+
+
+def update_all(force: bool, ask=None) -> int:
+    """Draft, confirm, then update every installed skill (SPEC section 7)."""
+    if ask is None:
+        ask = input
     path = state.state_path()
     entries = state.load(path)
     if not entries:
         print("nothing installed")
         return 0
+    updates = []  # (entry, skill, root)
     for entry in entries:
         skill = registry.SKILLS.get(entry["name"])
         if skill is None:
-            print(f"phronesis: skill {entry['name']!r} is no longer bundled; kept as is",
-                  file=sys.stderr)
+            print(f"phronesis: skill {entry['name']!r} is no longer bundled; "
+                  f"kept as is", file=sys.stderr)
             continue
         # path is <skills root>/<name>/SKILL.md: the root is two levels up
-        copy_skill(skill, pathlib.Path(entry["path"]).parent.parent)
+        updates.append((entry, skill, pathlib.Path(entry["path"]).parent.parent))
+    if not updates:
+        print("nothing to update")
+        return 0
+    for entry, skill, _root in updates:
+        if pathlib.Path(entry["path"]).is_file():
+            print(f"would update {skill.name} {entry['version']} -> "
+                  f"{skill.version} ({entry['harness']}, {entry['scope']})")
+        else:
+            print(f"would reinstall {skill.name} {skill.version} "
+                  f"({entry['harness']}, {entry['scope']})")
+    if not confirm("update", len(updates), force, ask):
+        print("aborted")
+        return 0
+    for entry, skill, root in updates:
+        copy_skill(skill, root)
         print(f"updated {skill.name} {entry['version']} -> {skill.version} "
               f"({entry['harness']}, {entry['scope']})")
         state.refresh_version(entries, entry, skill.version)
@@ -206,13 +319,26 @@ def show_skills(skills) -> None:
     print(format_list(f"Phronesis Version: {version()}", list(skills)))
 
 
+def resolve_installs(word: str) -> list[registry.Skill]:
+    """The skills behind one install word: all, a category, or one (SPEC 3.1.1, 6.10)."""
+    if word == "all":
+        return list(registry.SKILLS.values())
+    if word in registry.CATEGORIES:
+        return list(registry.skills_in_category(word).values())
+    return [lookup_skill(word)]
+
+
 def dispatch(parsed: argparse.Namespace) -> int:
-    """Handle the parsed arguments (SPEC items 3.1 to 3.5, sections 6 and 7)."""
+    """Handle the parsed arguments (SPEC items 3.1 to 3.5, sections 6, 7, 13)."""
     if parsed.version:
         print(f"phronesis {version()}")
         return 0
+    if (parsed.bashrc is not None or parsed.dry_run) and not parsed.init:
+        raise UsageError("usage: phronesis --init [--bashrc <path>] [--dry-run]")
+    if parsed.init:  # SPEC item 13.9
+        return init_shell_completion(parsed.bashrc, parsed.dry_run)
     if parsed.update:
-        return update_all()
+        return update_all(parsed.force)
     if parsed.install and parsed.project:
         raise UsageError("pick one of --install or --project, not both")
     if parsed.install and parsed.uninstall:
@@ -220,24 +346,32 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if parsed.uninstall:
         if len(parsed.words) != 1:
             raise UsageError("usage: phronesis <skill> --uninstall [--project] "
-                             "[--harness <name>]")
+                             "[--harness <name>] - one skill at a time; "
+                             "'all' and categories are not removable")
+        word = parsed.words[0]
+        if word == "all" or word in registry.CATEGORIES:
+            raise UsageError("usage: phronesis <skill> --uninstall [--project] "
+                             "[--harness <name>] - one skill at a time; "
+                             "'all' and categories are not removable")
         scope = "project" if parsed.project else "global"
         harness = harnesses.lookup(parsed.harness)
-        return uninstall_skill(parsed.words[0], harness, scope)
+        return uninstall_skill(word, harness, scope)
     if parsed.install or parsed.project:
         if len(parsed.words) != 1:
-            raise UsageError("usage: phronesis <skill> --install | --project [-f] "
-                             "[--harness <name>]")
+            raise UsageError("usage: phronesis <skill|category|all> "
+                             "--install | --project [-f] [--harness <name>]")
         scope = "global" if parsed.install else "project"
-        skill = lookup_skill(parsed.words[0])
+        skills = resolve_installs(parsed.words[0])
         harness = harnesses.lookup(parsed.harness)
-        return install_skill(skill, harness, scope, parsed.force)
+        return install_skills(skills, harness, scope, parsed.force)
     if parsed.list or not parsed.words:
         show_skills(registry.SKILLS.values())
         return 0
     word = parsed.words[0]
-    if word in registry.CATEGORIES and len(parsed.words) == 1:
-        show_skills(registry.skills_in_category(word).values())
+    if len(parsed.words) == 1 and (word == "all" or word in registry.CATEGORIES):
+        skills = (registry.SKILLS.values() if word == "all"
+                  else registry.skills_in_category(word).values())
+        show_skills(skills)
         return 0
     skill = lookup_skill(word)
     show_skills([skill])

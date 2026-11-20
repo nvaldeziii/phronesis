@@ -19,6 +19,7 @@ behavior changes, then change the code and the tests to match.
 - [10. Packaging](#10-packaging)
 - [11. Implementation plan](#11-implementation-plan)
 - [12. Release](#12-release)
+- [13. Tab-completion init](#13-tab-completion-init)
 
 <!-- toc-end -->
 
@@ -34,10 +35,13 @@ behavior changes, then change the code and the tests to match.
 ```text
 phronesis                                    list every skill
 phronesis <category>                         filter the list
+phronesis all                                same as the bare call: every skill
 phronesis <skill>                            show one skill and an install hint
 phronesis <skill> --install [--harness <name>]   install globally
 phronesis <skill> --project [--harness <name>]   install in the project only
+phronesis <category>|all --install           install a category or everything
 phronesis --update                           update every installed skill
+phronesis --init                             register tab completion (section 13)
 ```
 
 - **1.3** The tool is a pip or pipx package (section 10); after
@@ -93,24 +97,33 @@ phronesis/
 | --- | --- | --- |
 | `phronesis` | Version line, then every skill (SPEC items 3.3.1 to 3.3.5) | 0 |
 | `phronesis -l`, `phronesis --list` | Same as the bare call | 0 |
+| `phronesis all` | Same as the bare call: every skill | 0 |
 | `phronesis <category>` | Version line, then the skills in that category | 0 |
 | `phronesis <skill>` | The one-row table for that skill plus an install hint | 0 |
-| `phronesis <skill> --install [--harness <name>]` | Install globally (section 6) | 0, or 2 on error |
-| `phronesis <skill> --project [--harness <name>]` | Install in the project only (section 6) | 0, or 2 on error |
+| `phronesis <skill> --install [-f] [--harness <name>]` | Draft, confirm, install globally (section 6) | 0, or 2 on error |
+| `phronesis <skill> --project [-f] [--harness <name>]` | Draft, confirm, install in the project only (section 6) | 0, or 2 on error |
+| `phronesis <category> --install [-f] [--project] [--harness <name>]` | Draft, confirm, install every skill in the category (SPEC item 6.10) | 0, or 2 on error |
+| `phronesis all --install [-f] [--project] [--harness <name>]` | Draft, confirm, install every bundled skill (SPEC item 6.10) | 0, or 2 on error |
 | `phronesis <skill> --uninstall [--project] [--harness <name>]` | Remove the skill and its state entry (SPEC items 6.6 to 6.7) | 0, or 2 on error |
-| `phronesis --update` | Update every installed skill (section 7) | 0, or 2 on error |
+| `phronesis --update [-f]` | Draft, confirm, update every installed skill (section 7) | 0, or 2 on error |
+| `phronesis --init [--bashrc <path>] [--dry-run]` | Register the tab-completion hook (section 13) | 0, or 3 when the register script is missing |
 | `phronesis --version` | `phronesis <version>` | 0 |
 | `phronesis -h`, `phronesis --help` | Usage (SPEC item 3.8) | 0 |
-| Unknown option, category, or skill; unknown harness | Error and close matches to stderr | 2 |
+| Unknown option, category, or skill; unknown harness; `all` or a category with `--uninstall`; `--bashrc`/`--dry-run` without `--init` | Error and close matches to stderr | 2 |
 
 - **3.1** One positional `<category|skill>` word is allowed. A token is
   a category only when it matches a category in use; otherwise it is
   treated as a skill name. Names and category labels must not collide
   (SPEC item 4.6).
+  - **3.1.1** `all` is a reserved word, not a category or skill name:
+    bare it lists every skill like the bare call; with `--install` or
+    `--project` it selects every bundled skill as one plan (SPEC item
+    6.10). A bundled skill or category named `all` raises at import;
+    `all` with `--uninstall` exits 2 (SPEC item 6.11).
 - **3.2** `--install` and `--project` are mutually exclusive, and so are
-  `--install` and `--uninstall`; each needs a skill word; with neither
-  install nor uninstall option the call lists. `--project` scopes
-  `--uninstall` to the project (SPEC item 6.7).
+  `--install` and `--uninstall`; each needs one `<category|skill|all>`
+  word; with neither install nor uninstall option the call lists.
+  `--project` scopes `--uninstall` to the project (SPEC item 6.7).
 - **3.3** Listing format (bare, `--list`, filtered, one skill):
   - **3.3.1** First line `Phronesis Version: <version>`. When at least
     one skill is listed, a blank line and the table follow.
@@ -151,8 +164,9 @@ python-tdd   1.2.0    development
   repository root works the same.
 - **3.8** Shell completion uses argcomplete and is off when the
   package is not installed (guarded import). The completion candidates
-  are the category labels in use, the skill names, the `--harness`
-  choices, and `--install`, `--project`, `--force`, `-f`.
+  are the category labels in use, the skill names, the `all` word, the
+  `--harness` choices, and `--install`, `--project`, `--force`, `-f`,
+  `--init`, `--bashrc`, `--dry-run`.
 - **3.9** `--version` prints the installed distribution version; when
   the metadata is missing, the version falls back to the checkout
   `pyproject.toml`, else `unknown`.
@@ -205,17 +219,22 @@ python-tdd   1.2.0    development
 - **6.1** `phronesis <skill> --install` copies the whole skill
   directory from the bundle into `harness.global_dir()/<name>/`;
   `--project` copies into `harness.project_dir(cwd)/<name>/`. Parent
-  directories are created.
-- **6.2** When the target `SKILL.md` already exists the CLI prompts
-  once on stderr and reads the answer from stdin:
-  `skill installed as <version>, bundle has <version>. update? [y/N]`
-  - **6.2.1** Answering `y` or `Y` overwrites and records the state.
-  - **6.2.2** Any other answer or end of stdin leaves the target
-    untouched, prints `skipped`, and exits 0.
-  - **6.2.3** `--force` (or `-f`) overwrites and records without
-    prompting.
-- **6.3** After every install or overwrite the state file records the
-  entry (section 8).
+  directories are created. The word may name a skill (SPEC item 3.1),
+  a category, or `all` (SPEC item 6.10).
+- **6.2** Every install drafts its plan before writing anything. One
+  line to stdout per selected skill:
+  `would install <name> <version> (<harness>, <scope>) -> <path>`,
+  with the suffix `(installed: <version>)` appended when the target
+  `SKILL.md` already exists. Then the CLI asks once on stderr and
+  reads the answer from stdin: `proceed with <N> install(s)? [Y/n]`
+  - **6.2.1** `y`, `Y`, `yes`, or an empty answer (the default)
+    runs the whole plan.
+  - **6.2.2** Any other answer, or end of stdin, prints `aborted`
+    and exits 0: no target, no state entry, nothing written.
+  - **6.2.3** `--force` (or `-f`) skips the prompt and runs the plan;
+    the draft is still printed.
+- **6.3** After every confirmed install or overwrite the state file
+  records the entry (section 8).
 - **6.4** Success prints one line to stdout:
   `installed python-tdd 1.2.0 (vibe, global) -> /home/me/.vibe/skills/python-tdd/SKILL.md`.
 - **6.5** A skill that is not bundled exits 2 with close matches
@@ -237,15 +256,34 @@ python-tdd   1.2.0    development
 - **6.9** Uninstall removes the whole skill directory, and the
   locally maintained `MEMORIES.md` dies with it; to keep the memory,
   copy the file out before `--uninstall`.
+- **6.10** `phronesis <category> --install` selects every skill whose
+  front matter `category` equals the word; `phronesis all --install`
+  selects every bundled skill. One plan, one draft, one confirmation
+  covers the whole selection (SPEC item 6.2); `--project` and
+  `--force` apply to every selected skill. An empty or unknown
+  category exits 2 with close matches (SPEC item 3.5).
+- **6.11** `all`, or a label that resolves to a category, with
+  `--uninstall` exits 2 with the single-skill usage on stderr:
+  removal stays one skill at a time, so an accidental bulk removal
+  cannot happen behind one word.
+- **6.12** `phronesis <category>` alone still only filters the list;
+  it never installs without `--install` or `--project`.
 
 ## 7. Update
 
-- **7.1** `phronesis --update` loads the state file and processes
-  every recorded entry, so all installed skills end at the bundled
-  versions; it never prompts.
-- **7.2** Per entry: copy the bundled directory over the recorded
-  path, print `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`, and
-  record the new version in the state.
+- **7.1** `phronesis --update` loads the state file and drafts one
+  line per record before writing anything: `would update <name>
+  <old> -> <new> (<harness>, <scope>)`, or `would reinstall <name>
+  <version> (<harness>, <scope>)` when the recorded path is missing
+  (SPEC item 7.3). Then it asks once on stderr and reads the answer
+  from stdin: `proceed with <N> update(s)? [Y/n]` with the same
+  ruling as installs (SPEC items 6.2.1 to 6.2.3: the default is yes,
+  anything else or end of stdin aborts with nothing written, and
+  `--force` skips the prompt; the draft is still printed).
+- **7.2** After confirmation, per entry: copy the bundled directory
+  over the recorded path, print
+  `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`, and record the
+  new version in the state.
 - **7.3** Entries whose local file is missing are reinstalled the same
   way, so `--update` also repairs a broken tree.
 - **7.4** Entries whose skill is no longer bundled print a warning to
@@ -258,6 +296,10 @@ python-tdd   1.2.0    development
   `<name>/<name>/` directory left inside the skill target by a
   pre-0.3.0 `--update` that nested its copy is removed on the next
   install or update of that skill.
+- **7.8** When the state file records entries but none names a
+  bundled skill, `--update` prints the SPEC item 7.4 warnings, then
+  `nothing to update`, and exits 0 without prompting: there is no
+  plan to confirm.
 
 ## 8. State file
 
@@ -386,3 +428,52 @@ python-tdd   1.2.0    development
 - **12.10** Release tooling dependencies (`build`, `twine`) live in
   `requirements.txt` (SPEC item 9.5); the wheel's runtime
   dependencies stay minimal (SPEC item 10.2).
+
+## 13. Tab-completion init
+
+- **13.1** `phronesis --init [--bashrc <path>] [--dry-run]` enables
+  argcomplete tab completion for the phronesis command in the user's
+  shell (daedalus `init` pattern). Installing phronesis (pipx, pip,
+  editable) never touches the shell: completion stays dormant until
+  the shell evaluates `register-python-argcomplete phronesis`, and
+  this command performs that registration so the one-time setup is
+  one command (SPEC item 3.8).
+- **13.2** The hook is one managed block appended to the target file:
+
+```text
+# BEGIN phronesis init: argcomplete
+eval "$('<path to register-python-argcomplete>' phronesis)"
+# END phronesis init: argcomplete
+```
+
+- **13.3** `register-python-argcomplete` is located first in the
+  directory of the running interpreter (`sys.executable`'s folder: a
+  pipx venv, a checkout `.venv`, and a system install all put it
+  beside python), then on `PATH` via `shutil.which`. Neither is
+  found: an error is logged with the interpreter path and the run
+  exits 3 (argcomplete is a declared dependency, SPEC item 10.2).
+- **13.4** Target file: `--bashrc <path>`, default `~/.bashrc`.
+  Existing content is preserved verbatim; the block is appended at
+  the end with a blank line before it when the file is non-empty.
+- **13.5** Idempotent: when the target already holds the begin
+  marker, the run prints `already enabled`, writes nothing, and
+  exits 0.
+- **13.6** On registering, the command prints the target file and
+  how to activate it now (`exec bash` or a new shell); it never
+  re-executes the shell itself.
+- **13.7** `--dry-run` prints the block and the target, creating or
+  appending nothing, and exits 0; an already-enabled dry run prints
+  that instead.
+- **13.8** On Windows (`os.name` not `posix`), nothing applies: a
+  notice is printed (completion is bash/zsh only) and the run exits
+  0 without touching any file. When `$SHELL` names zsh and
+  `--bashrc` was not passed, a warning logs the two `bashcompinit`
+  lines bash compatibility needs; the target is still written as
+  asked.
+- **13.9** `--bashrc` or `--dry-run` without `--init` exits 2 with a
+  usage error on stderr; the flags have no meaning on any other
+  form. `--init` runs and exits before any other dispatch, after
+  `--version`.
+- **13.10** Only the target file is ever written (SPEC item 13.2
+  block, SPEC item 13.4 target). No package installs, no system
+  files.

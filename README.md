@@ -20,19 +20,24 @@ phronesis                    # list every bundled skill
 ```text
 phronesis                                    list every skill
 phronesis <category>                         filter the list
+phronesis all                                same as the bare call: every skill
 phronesis <skill>                            show one skill and an install hint
 phronesis <skill> --install [--harness <name>]   install globally (~/.vibe/skills)
 phronesis <skill> --project [--harness <name>]   install in the project only (.vibe/skills)
+phronesis <category>|all --install           install a whole category, or everything
 phronesis <skill> --uninstall              remove it again (project scope: add --project)
 phronesis --update                           update every installed skill
+phronesis --init                            register tab completion (bash)
 ```
 
-- Already-installed skills prompt before being overwritten; `-f` /
-  `--force` skips the prompt.
+- `--install` and `--update` print a draft of what would happen, then
+  one `proceed? [Y/n]` question (the default is yes); `-f` / `--force`
+  skips the confirmation and the draft runs as planned.
 - Installations are recorded in a per-machine state file
   (`~/.config/phronesis/installed.json`), which powers `--update`.
-- Shell completion via argcomplete; run
-  `activate-global-python-argcomplete` once after pipx install.
+- Shell completion via argcomplete; `phronesis --init` registers the
+  hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
+  file, `--dry-run` prints the block without writing).
 
 The example table:
 

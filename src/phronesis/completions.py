@@ -10,8 +10,8 @@ from phronesis import registry
 
 
 def word_completer(prefix: str, **_kwargs) -> list[str]:
-    """Category labels and skill names for the <category|skill> word (SPEC item 3.8)."""
-    candidates = set(registry.CATEGORIES) | set(registry.SKILLS)
+    """Category labels, all, and skill names for the word (SPEC item 3.8)."""
+    candidates = set(registry.CATEGORIES) | set(registry.SKILLS) | {"all"}
     return sorted(name for name in candidates if name.startswith(prefix))
 
 
