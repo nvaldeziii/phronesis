@@ -291,6 +291,13 @@ python-tdd   1.2.0    development  builtin
   the SPEC item 3.3 columns; the line under each row is the
   installed skill directory path. With nothing installed it
   prints `nothing installed` and exits 0.
+  - **6.16.1** The scan deduplicates by resolved directory path:
+  when `project_dir(cwd)` resolves to the same directory as a
+  earlier-scanned root - for example running `list` from the home
+  directory, where the vibe harness's project and global skill
+  directories coincide - that directory is scanned once, under the
+  scope that saw it first (global), and cannot produce a duplicate
+  row.
 - **6.17** The `source` column: `builtin` when the installation's
   skill is bundled, `unknown` for a tracked entry whose skill is
   no longer bundled, `untracked` for an install found on disk with

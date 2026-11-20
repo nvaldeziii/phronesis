@@ -445,10 +445,14 @@ def untracked_rows() -> list[InstalledRow]:
     tracked = {(entry.get("name"), entry.get("harness"), entry.get("scope"))
                for entry in state.load(state.state_path())}
     rows = []
+    seen_roots: set[pathlib.Path] = set()  # SPEC item 6.16.1
     for harness in harnesses.HARNESS_REGISTRY.values():
         for scope, root in (("global", harness.global_dir()),
                             ("project",
                              harness.project_dir(pathlib.Path.cwd()))):
+            if root.resolve() in seen_roots:
+                continue  # the same directory under two scopes counts once
+            seen_roots.add(root.resolve())
             if not root.is_dir():
                 continue
             for item in sorted(root.iterdir()):

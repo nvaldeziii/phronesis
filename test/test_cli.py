@@ -762,3 +762,19 @@ def test_bashrc_and_dry_run_need_init(config, capsys):
     code, _, err = run(capsys, "--bashrc", "/tmp/whatever")
     assert code == 2
     assert "--init" in err
+
+
+# --- list: same-directory scan deduplication (SPEC items 6.16, 6.16.1)
+
+
+def test_list_does_not_double_count_home_as_project(config, capsys,
+                                                    monkeypatch):
+    home = config.parent / "home"
+    home.mkdir()  # project_dir == global_dir from here
+    monkeypatch.chdir(home)
+    run(capsys, "install", "python-tdd", "-f")
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    assert "untracked" not in out
+    assert "python-tdd" in out and "builtin" in out
+    assert out.count("/.vibe/skills/python-tdd") == 1
