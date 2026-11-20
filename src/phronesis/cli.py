@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import difflib
+import fnmatch
 import json
 import os
 import re
@@ -170,19 +171,61 @@ def feed_entries() -> list[sources.Entry]:
     return sources.catalog(sources.load_feeds())
 
 
-MEMORY_FILE = "MEMORIES.md"
+def _relative(source_dir: pathlib.Path, path: pathlib.Path) -> str:
+    """A source-root-relative posix path, robust to directory links."""
+    relative = os.path.relpath(path, start=source_dir).replace(os.sep, "/")
+    return relative
 
 
-def copy_skill(skill: registry.Skill, target_dir: pathlib.Path) -> pathlib.Path:
-    """Copy the bundled skill directory; the memory file is add-only (SPEC item 6.8)."""
+def _protected_paths(root: pathlib.Path, base: pathlib.Path,
+                     protected: tuple[str, ...]) -> list[str]:
+    """Sorted root-relative paths of the files under base matching a
+    protected pattern (SPEC items 14.2.1 protection, 6.8, 6.9)."""
+    matches = []
+    for directory, dirs, names in os.walk(base):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in names:
+            path = pathlib.Path(directory) / name
+            relative = _relative(root, path)
+            if any(fnmatch.fnmatch(relative, pattern) for pattern in protected):
+                matches.append(relative)
+    return sorted(set(matches))
+
+
+def copy_skill(skill: registry.Skill, target_dir: pathlib.Path,
+               force: bool = False, ask=None) -> pathlib.Path:
+    """Copy the fetched tree; protected files are add-only or
+    wipe-guarded by the skip-or-overwrite prompt (SPEC items 6.8, 6.18)."""
+    if ask is None:
+        ask = input
     destination = target_dir / skill.name
     target_dir.mkdir(parents=True, exist_ok=True)
+
+    def ignore(directory, names):
+        skipped = set()
+        for name in names:
+            relative = _relative(skill.source_dir,
+                                 pathlib.Path(directory) / name)
+            if any(fnmatch.fnmatch(relative, pattern)
+                   for pattern in skill.protected):
+                skipped.add(name)
+        return skipped | {".git"}
+
     shutil.copytree(skill.source_dir, destination, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns(MEMORY_FILE, ".git"))
-    memories = destination / MEMORY_FILE
-    bundled_memories = skill.source_dir / MEMORY_FILE
-    if not memories.is_file() and bundled_memories.is_file():
-        shutil.copy2(bundled_memories, memories)
+                    ignore=ignore)
+    protected = _protected_paths(skill.source_dir, skill.source_dir,
+                                 skill.protected)
+    for relative in protected:
+        incoming = skill.source_dir / relative
+        kept_file = destination / relative
+        if not kept_file.is_file():
+            kept_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(incoming, kept_file)  # add-only (SPEC item 6.8)
+        elif (kept_file.read_bytes() != incoming.read_bytes()
+                and prompt_skip_or_overwrite(
+                    f"{skill.name}: the incoming {relative} differs from "
+                    f"the kept one", force, ask)):
+            shutil.copy2(incoming, kept_file)
     legacy = destination / skill.name  # nested copy from a pre-0.3.0 --update
     if legacy.is_dir():
         shutil.rmtree(legacy)
@@ -244,7 +287,7 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
     path = state.state_path()
     entries = state.load(path)
     for kind, _line, skill, existing in actions:
-        skill_md = copy_skill(skill, root)
+        skill_md = copy_skill(skill, root, force, ask)
         entries = state.record(entries, skill, harness.name, scope, skill_md)
         if kind == "update":  # SPEC item 6.4, the 7.2 line shape
             print(f"updated {skill.name} {existing} -> {skill.version} "
@@ -269,8 +312,28 @@ def confirm(plan: str, count: int, force: bool, ask) -> bool:
     return answer in ("", "y", "yes")
 
 
-def uninstall_skill(name: str, harness: harnesses.Harness, scope: str) -> int:
-    """Remove one installed skill, with a skill-directory safety guard (SPEC item 6.6)."""
+def prompt_skip_or_overwrite(context: str, force: bool, ask) -> bool:
+    """[s]kip or [o]verwrite; only an explicit overwrite wipes (SPEC items 6.18, 6.18.1).
+
+    force and end of stdin both keep the file: no unattended run
+    ever wipes a protected file.
+    """
+    if force:
+        return False
+    try:
+        print(f"{context} [s]kip or [o]verwrite? (skip) ", end="",
+              file=sys.stderr, flush=True)
+        answer = ask("").strip().lower()
+    except EOFError:
+        return False
+    return answer in ("o", "overwrite")
+
+
+def uninstall_skill(name: str, harness: harnesses.Harness, scope: str,
+                    ask=None) -> int:
+    """Remove one installed skill; protected files prompt first (SPEC items 6.6, 6.9, 6.18)."""
+    if ask is None:
+        ask = input
     if scope == "global":
         target_dir = harness.global_dir()
     else:
@@ -288,16 +351,39 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str) -> int:
     if str(data["name"]) != name:
         raise UsageError(f"refusing to remove {target}: its SKILL.md name "
                          f"{data['name']!r} does not match the directory")
-    shutil.rmtree(target)
     path = state.state_path()
     entries = state.load(path)
-    kept = [entry for entry in entries
-            if (entry.get("name"), entry.get("harness"), entry.get("scope"))
-            != (name, harness.name, scope)]
-    if len(kept) != len(entries):
-        state.save(kept, path)
+    recorded = next((entry for entry in entries
+                     if (entry.get("name"), entry.get("harness"),
+                         entry.get("scope"))
+                     == (name, harness.name, scope)), None)
+    protected = tuple(recorded.get("protected") or ()) if recorded else ()
+    kept = _protected_paths(target, target, protected)  # SPEC item 6.9
+    if kept and prompt_skip_or_overwrite(
+            f"{name}: uninstalling would wipe the protected {kept[0]}"
+            + (f" (+{len(kept) - 1} more)" if len(kept) > 1 else ""),
+            False, ask):
+        kept = []
+    if kept:
+        backup = [(relative, (target / relative).read_bytes())
+                  for relative in kept]
+        shutil.rmtree(target)
+        target.mkdir(parents=True)
+        for relative, content in backup:
+            destination = target / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(content)
+    else:
+        shutil.rmtree(target)
+    remaining = [entry for entry in entries
+                 if (entry.get("name"), entry.get("harness"),
+                     entry.get("scope")) != (name, harness.name, scope)]
+    if len(remaining) != len(entries):
+        state.save(remaining, path)
     print(f"removed {name} {data['version']} ({harness.name}, {scope}) "
           f"-> {skill_md}")
+    for relative in kept:
+        print(f"kept {relative} -> {target / relative}")
     return 0
 
 
@@ -428,10 +514,11 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
             print("aborted")
             return 0
         for entry, skill, root, _temp in updates:
-            copy_skill(skill, root)
+            copy_skill(skill, root, force, ask)
             print(f"updated {skill.name} {entry['version']} -> {skill.version} "
                   f"({entry['harness']}, {entry['scope']})")
-            state.refresh_version(all_entries, entry, skill.version)
+            state.refresh_version(all_entries, entry, skill.version,
+                                  skill.protected)
     finally:
         for _entry, _skill, _root, temp in updates:
             if temp is not None:

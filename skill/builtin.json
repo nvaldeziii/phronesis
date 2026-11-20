@@ -11,7 +11,11 @@
         "path": "fiona"
       },
       "files": [
-        "*.md"
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
       ]
     },
     {
@@ -24,7 +28,11 @@
         "path": "memory"
       },
       "files": [
-        "*.md"
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
       ]
     },
     {
@@ -37,7 +45,11 @@
         "path": "python-tdd"
       },
       "files": [
-        "*.md"
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
       ]
     },
     {
@@ -50,7 +62,11 @@
         "path": "sectionize-markdown"
       },
       "files": [
-        "*.md"
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
       ]
     },
     {
@@ -63,7 +79,11 @@
         "path": "specification-writer"
       },
       "files": [
-        "*.md"
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
       ]
     }
   ]

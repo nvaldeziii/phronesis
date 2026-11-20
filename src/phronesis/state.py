@@ -67,6 +67,7 @@ def record(entries: list[dict], skill, harness: str, scope: str, target: pathlib
         "path": str(target),
         "source": skill.source,  # the feed the skill came from (SPEC 14.5)
         "id": skill.id,
+        "protected": list(skill.protected),  # SPEC items 8.2, 6.9
         "installed": datetime.date.today().isoformat(),
     }
     kept = [e for e in entries if not (e.get("name"), e.get("harness"), e.get("scope"))
@@ -74,8 +75,11 @@ def record(entries: list[dict], skill, harness: str, scope: str, target: pathlib
     return sorted([*kept, entry], key=lambda e: (e["name"], e["harness"], e["scope"]))
 
 
-def refresh_version(entries: list[dict], entry: dict, version: str) -> None:
-    """Set the version of the matching recorded entry in place."""
+def refresh_version(entries: list[dict], entry: dict, version: str,
+                    protected: tuple[str, ...] | None = None) -> None:
+    """Set the version (and, given them, the protected patterns) in place."""
     for e in entries:
         if e is entry:
             e["version"] = version
+            if protected is not None:
+                e["protected"] = list(protected)

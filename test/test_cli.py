@@ -747,15 +747,18 @@ def test_installed_json_is_plain_json(config, capsys):
     data = json.loads(state.state_path().read_text(encoding="utf-8"))
     assert set(data) == {"skills"}
     assert set(data["skills"][0]) == {"name", "version", "harness", "scope",
-                                      "path", "source", "id", "installed"}
+                                      "path", "source", "id", "protected",
+                                      "installed"}
     assert data["skills"][0]["source"] == "builtin"  # SPEC item 14.5
     assert data["skills"][0]["id"] == "builtin.python-tdd"
+    assert data["skills"][0]["protected"] == ["MEMORIES.md"]  # 8.2, 14.2.1
 
 
 # --- uninstall (SPEC items 6.6, 6.7, 8.4)
 
 
-def test_uninstall_removes_skill_and_state(config, capsys):
+def test_uninstall_removes_skill_and_state(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18 prompt
     run(capsys, "install", "python-tdd", "-f")
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     code, out, _ = run(capsys, "uninstall", "python-tdd")
@@ -769,6 +772,7 @@ def test_uninstall_project_scoped(config, capsys, tmp_path, monkeypatch):
     work = tmp_path / "work"
     work.mkdir()
     monkeypatch.chdir(work)
+    monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18
     run(capsys, "install", "python-tdd", "--project", "-f")
     code, _, _ = run(capsys, "uninstall", "python-tdd", "--project")
     assert code == 0
@@ -878,13 +882,57 @@ def test_update_adds_a_missing_memory_file(config, capsys):
     assert "python-tdd Memories" in memories.read_text(encoding="utf-8")
 
 
-def test_uninstall_takes_the_memory_with_it(config, capsys):
+def test_uninstall_keeps_protected_files_by_default(config, capsys,
+                                                    monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
     run(capsys, "install", "python-tdd", "-f")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
-                / "MEMORIES.md")
+    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    memories = target / "MEMORIES.md"
+    code, out, err = run(capsys, "uninstall", "python-tdd")
+    assert code == 0
+    assert "uninstalling would wipe" in err  # SPEC item 6.18 prompt
+    assert "kept MEMORIES.md -> " in out
     assert memories.is_file()
-    run(capsys, "uninstall", "python-tdd")
-    assert not memories.exists()
+    assert not (target / "SKILL.md").exists()
+    assert state.load(state.state_path()) == []  # 6.9 drops the entry
+
+
+def test_uninstall_prompt_eof_keeps_protected_files(config, capsys,
+                                                    monkeypatch):
+    def eof(prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", eof)
+    run(capsys, "install", "python-tdd", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    code, _, _ = run(capsys, "uninstall", "python-tdd")
+    assert code == 0
+    assert (target / "MEMORIES.md").is_file()  # 6.18.1: EOF keeps
+    assert not (target / "SKILL.md").exists()
+
+
+def test_uninstall_overwrite_answer_wipes_protected_files(config, capsys,
+                                                          monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "o")
+    run(capsys, "install", "python-tdd", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    code, out, _ = run(capsys, "uninstall", "python-tdd")
+    assert code == 0
+    assert not target.exists()  # nothing of the skill survives
+    assert state.load(state.state_path()) == []
+
+
+def test_uninstall_without_recorded_protection_removes_whole(config, capsys):
+    # untracked install, no state entry: nothing is protected (6.9)
+    target = config.parent / "home" / ".vibe" / "skills" / "ghost"
+    target.mkdir(parents=True)
+    (target / "MEMORIES.md").write_text("hand-made", encoding="utf-8")
+    (target / "SKILL.md").write_text(
+        "---\nname: ghost\nversion: 0.1.0\ndescription: g\n"
+        "category: misc\n---\n", encoding="utf-8")
+    code, _, _ = run(capsys, "uninstall", "ghost")
+    assert code == 0
+    assert not target.exists()
 
 
 # --- tab-completion init (SPEC section 13)

@@ -32,6 +32,7 @@ class Skill:
     source_dir: pathlib.Path
     source: str = "builtin"
     group: str = "builtin"
+    protected: tuple[str, ...] = ()  # feed-tagged patterns (SPEC item 6.8)
 
     @property
     def skill_md(self) -> pathlib.Path:

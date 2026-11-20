@@ -26,7 +26,7 @@ reading only that file should be able to follow the skill.
    ```json
    {"id": "builtin.<name>", "name": "<name>",
     "description": "<same as SKILL.md>", "category": "<same>",
-    "files": ["*.md"],
+    "files": ["*.md", {"pattern": "MEMORIES.md", "protected": true}],
     "install": {"type": "local", "path": "<name>"}}
    ```
 
@@ -35,8 +35,12 @@ reading only that file should be able to follow the skill.
 4. Add `skill/<name>/MEMORIES.md`: copy the template from
    [skill/memory/MEMORIES.md](./skill/memory/MEMORIES.md) and
    substitute the skill's name for `SKILL_NAME`. It is the starting
-   memory the installed skill uses; installs add it when missing and
-   never overwrite it ([SPEC.md items 6.8, 6.9](./SPEC.md)).
+   memory the installed skill uses. It is protected by the feed row's
+   `protected` tag (step 3), not by any hardcoded rule: installs add
+   it when missing, a differing incoming copy prompts
+   `[s]kip or [o]verwrite`, and uninstall keeps it behind unless the
+   user answers `overwrite`
+   ([SPEC.md items 6.8, 6.9, 6.18](./SPEC.md)).
 
 5. Write the instructions below the front matter. Cover identity,
    rules, workflow, and examples; avoid references that only make
@@ -70,7 +74,7 @@ people can register. A feed is one JSON file per source
       "name": "frobnicate",
       "description": "Frobnicate a widget",
       "category": "productivity",
-      "files": ["*.md", "examples/**"],
+      "files": ["*.md", {"pattern": "MEMORIES.md", "protected": true}],
       "install": {
         "type": "git",
         "url": "https://git.example.org/acme/frobnicate-skill.git",
@@ -93,7 +97,14 @@ people can register. A feed is one JSON file per source
   harness, so a repo's whole tree never installs; `.git` is
   always excluded, fetched symlinks are skipped, and patterns
   that would exclude `SKILL.md` refuse the fetch
-  ([SPEC.md item 14.2.1](./SPEC.md)).
+  ([SPEC.md item 14.2.1](./SPEC.md)). An element may instead be
+  an object `{"pattern": <glob>, "protected": true}`: still a
+  whitelist pattern, but every installed file it matches is
+  locally maintained - add-only on update, a skip-or-overwrite
+  prompt when the incoming copy differs, and the same prompt on
+  uninstall before the wipe. Tag whatever your skill's memory
+  convention is; `MEMORIES.md` has no special treatment, and a
+  protected pattern may not match `SKILL.md`.
 - `install.type` is one of:
   - `local` - a skill directory beside the feed file (offline
     works: a USB stick, a checkout; this is how the builtin feed

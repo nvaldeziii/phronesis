@@ -10,6 +10,7 @@ import pytest
 
 from phronesis import harnesses
 from phronesis import sources
+from phronesis import state
 
 
 SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
@@ -478,3 +479,142 @@ def test_fetched_symlinks_never_reach_the_harness(config, tmp_path, capsys):
     root = config / "home" / ".vibe" / "skills" / "parser"
     assert (root / "SKILL.md").is_file()
     assert not (root / "linked.md").exists()
+
+
+# --- the protected tag (SPEC items 14.2.1, 6.8, 6.18, 6.9)
+
+
+def _bump_skill(tmp_path, name="parser", version="2.0.0"):
+    """Rewrite a fixture skill's SKILL.md at a new version."""
+    (tmp_path / name / "SKILL.md").write_text(
+        SKILL_MD.format(name=name, version=version,
+                        description=f"The {name} skill", category="testing"),
+        encoding="utf-8")
+
+
+def _custom_convention_feed(tmp_path, name="parser"):
+    """A feed whose skill protects CONVENTION.md, not MEMORIES.md."""
+    make_skill(tmp_path, "parser")
+    (tmp_path / "parser" / "CONVENTION.md").write_text(
+        "template v1\n", encoding="utf-8")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "files": ["SKILL.md", {"pattern": "CONVENTION.md",
+                                "protected": True}],
+         "install": {"type": "local", "path": "parser"}}])
+    return feed
+
+
+def test_protected_pattern_is_also_a_whitelist_pattern(config, tmp_path,
+                                                       capsys):
+    # the tagged object is an element of files: it whitelists too
+    feed = _custom_convention_feed(tmp_path)
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    convention = (config / "home" / ".vibe" / "skills" / "parser"
+                  / "CONVENTION.md")
+    assert convention.read_text(encoding="utf-8") == "template v1\n"
+    entry = [e for e in sources.catalog(sources.load_feeds())
+             if e.id == "acme.parser"][0]
+    assert entry.protected == ("CONVENTION.md",)
+    row = [e for e in state.load(state.state_path())
+           if e["name"] == "parser"][0]
+    assert row["protected"] == ["CONVENTION.md"]  # SPEC item 8.2
+
+
+def test_protected_pattern_matching_skill_md_is_refused(config, tmp_path,
+                                                        capsys):
+    # a protected SKILL.md would freeze the skill body: invalid entry
+    make_skill(tmp_path, "parser")
+    feed = tmp_path / "acme.json"
+    entries = [{"id": "acme.parser", "name": "parser",
+                "description": "The parser skill", "category": "testing",
+                "files": ["*.md", {"pattern": "SKILL.md",
+                                   "protected": True}],
+                "install": {"type": "local", "path": "parser"}}]
+    feed.write_text(json.dumps({"source": "acme", "skills": entries},
+                               indent=2), encoding="utf-8")
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 2
+    assert "protected pattern matching SKILL.md" in err
+
+
+def test_differing_protected_file_prompts_overwrite(config, tmp_path,
+                                                    capsys, monkeypatch):
+    # a differing incoming protected file goes through the 6.18 prompt
+    feed = _custom_convention_feed(tmp_path)
+    register(config, "acme", str(feed))
+    convention = (config / "home" / ".vibe" / "skills" / "parser"
+                  / "CONVENTION.md")
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    convention.write_text("precious local memory\n", encoding="utf-8")
+    _bump_skill(tmp_path)  # a new incoming SKILL.md
+    answers = iter(["y", "o"])  # confirm, then overwrite
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    code, out, err = _run(cli, capsys, "install", "acme.parser")
+    assert code == 0, err
+    assert "the incoming CONVENTION.md differs" in err  # SPEC item 6.18.2
+    assert convention.read_text(encoding="utf-8") == "template v1\n"
+
+
+def test_differing_protected_file_prompt_skip_keeps_the_local_copy(
+        config, tmp_path, capsys, monkeypatch):
+    feed = _custom_convention_feed(tmp_path)
+    register(config, "acme", str(feed))
+    convention = (config / "home" / ".vibe" / "skills" / "parser"
+                  / "CONVENTION.md")
+    from phronesis import cli
+    _run(cli, capsys, "install", "acme.parser", "-f")
+    convention.write_text("precious local memory\n", encoding="utf-8")
+    _bump_skill(tmp_path)
+    answers = iter(["y", "skip"])  # confirm, then keep the local file
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    code, _, err = _run(cli, capsys, "install", "acme.parser")
+    assert code == 0, err
+    assert (convention.read_text(encoding="utf-8")
+            == "precious local memory\n")  # 6.18.1: only o wipes
+
+
+def test_force_skips_the_prompt_and_keeps_protected_files(config, tmp_path,
+                                                          capsys, monkeypatch):
+    def fail(prompt):
+        raise AssertionError("force must not prompt")
+
+    feed = _custom_convention_feed(tmp_path)
+    register(config, "acme", str(feed))
+    convention = (config / "home" / ".vibe" / "skills" / "parser"
+                  / "CONVENTION.md")
+    from phronesis import cli
+    _run(cli, capsys, "install", "acme.parser", "-f")
+    convention.write_text("precious local memory\n", encoding="utf-8")
+    _bump_skill(tmp_path)
+    monkeypatch.setattr("builtins.input", fail)
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    assert (convention.read_text(encoding="utf-8")
+            == "precious local memory\n")  # 6.18.1: force keeps
+
+
+def test_uninstall_prompts_over_protected_files(config, tmp_path, capsys,
+                                                monkeypatch):
+    # a protected file of another convention survives uninstall
+    feed = _custom_convention_feed(tmp_path)
+    register(config, "acme", str(feed))
+    root = config / "home" / ".vibe" / "skills" / "parser"
+    from phronesis import cli
+    _run(cli, capsys, "install", "acme.parser", "-f")
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    code, out, err = _run(cli, capsys, "uninstall", "parser")
+    assert code == 0
+    assert "kept CONVENTION.md -> " in out  # SPEC item 6.9
+    assert (root / "CONVENTION.md").is_file()
+    assert not (root / "SKILL.md").exists()
+    assert state.load(state.state_path()) == []

@@ -250,8 +250,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **4.7** Every bundled skill ships a `MEMORIES.md` memory template
   beside its `SKILL.md` (the pattern of the `memory` skill, with the
   skill's name substituted). The installed `MEMORIES.md` is maintained
-  locally; the bundle only provides the starting template (SPEC item
-  6.8). autotest enforces the file's presence (SPEC item 9.3).
+  locally; the bundle only provides the starting template, and its
+  protection comes from the builtin feed's `protected` tag (SPEC
+  items 6.8, 14.2.1) - nothing is hardcoded. autotest enforces the
+  file's presence (SPEC item 9.3).
 - **4.8** `lenient_frontmatter` is a reader for text that is not the
   CLI's own: a `---` fenced YAML mapping, and it returns that
   mapping (or `None` when the text is not one). No key is
@@ -327,13 +329,27 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `(name, harness, scope)` is dropped (SPEC item 8.3), and one line is
   printed: `removed <name> <version> (<harness>, <scope>) -> <path>`.
   A missing state entry does not fail the removal.
-- **6.8** `MEMORIES.md` is add-only on install and update both: copied
-  from the bundle when the target has none, left untouched when it
-  has one, because the file is maintained locally and holds
-  machine-specific entries. `--force` does not change this.
-- **6.9** Uninstall removes the whole skill directory, and the
-  locally maintained `MEMORIES.md` dies with it; to keep the memory,
-  copy the file out before `phronesis uninstall`.
+- **6.8** Files are protected or unprotected by the feed entry,
+  never by a hardcoded name: a protected file (SPEC item 14.2.1
+  tag) is add-only on install and update both - copied when the
+  target has none, left untouched when it has one, because the
+  file is maintained locally and holds machine-specific entries.
+  A differing incoming protected file goes through the one
+  skip-or-overwrite prompt (SPEC item 6.18). `--force` does not
+  change this. Unprotected files overwrite freely.
+- **6.9** Uninstall removes the whole skill directory minus the
+  protected files: when the target holds a file matching a
+  `protected` pattern recorded in the state entry (SPEC item
+  8.2), one skip-or-overwrite prompt (SPEC item 6.18) runs
+  before anything is deleted. `skip` removes every other file,
+  keeps each protected one behind in the (now untracked)
+  directory, and prints `kept <relpath> -> <path>` after the
+  removal line; `overwrite` removes the whole tree with the
+  protected files in it. An install with no recorded patterns -
+  untracked installs and state entries written before 0.16.0 -
+  has nothing protected and removes whole. A kept directory
+  reinstalls cleanly and dies on the next `overwrite` answer,
+  or by hand.
 - **6.13** When the selected skill is already up to date, the run
   prints the SPEC item 6.2 up-to-date line, then `nothing to
   install`, and exits 0 without prompting (install-side mirror of
@@ -382,6 +398,19 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   (`builtin.python-tdd`); a tracked entry whose skill left the
   bundle, and an untracked install, have no known group, so
   their id is the bare skill name (`ghost`, `homemade`).
+- **6.18** When an action would wipe a kept protected file -
+  SPEC item 14.2.1 for the feed side, SPEC item 8.2 for the
+  state side - the run asks once on stderr and reads the answer
+  from stdin:
+  `<name>: <context> [s]kip or [o]verwrite? (skip)`
+  - **6.18.1** `o` / `overwrite` is the only wiping answer; every
+    other answer, `--force`, and end of stdin keep the file. No
+    unattended run ever wipes a protected file.
+  - **6.18.2** On install and update the prompt fires only when
+    the incoming protected file differs in content from the kept
+    one (SPEC item 6.8); on uninstall it fires when the target
+    holds any file matching the entry's recorded protected
+    patterns (SPEC item 6.9).
 
 ## 7. Update
 
@@ -404,9 +433,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   stderr and are kept; the exit code stays 0.
 - **7.5** When the state file records nothing, `phronesis update` prints
   `nothing installed` and exits 0.
-- **7.6** `phronesis update` never overwrites an existing
-  `MEMORIES.md`; it
-  adds the template only when the file is missing (SPEC item 6.8).
+- **7.6** `phronesis update` never overwrites a kept protected
+  file: it adds the incoming copy only when the file is missing,
+  and prompts (SPEC item 6.18) when the two differ in content
+  (SPEC item 6.8).
 - **7.7** A copy also heals legacy state: a nested
   `<name>/<name>/` directory left inside the skill target by a
   pre-0.3.0 update that nested its copy is removed on the next
@@ -432,7 +462,11 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   tests and unusual setups.
 - **8.2** The file is a JSON object holding a `skills` list; each
   entry has `name`, `version`, `harness`, `scope`, `path`, and
-  `installed` (an ISO date):
+  `installed` (an ISO date), plus (since 0.11.0) the `source`
+  feed name and the `id`, and (since 0.16.0) the `protected`
+  pattern list copied from the feed entry (SPEC item 14.2.1) -
+  the uninstall guard runs on the recorded patterns, not on
+  any hardcoded name (SPEC item 6.9):
 
 ```json
 {
@@ -443,6 +477,9 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
       "harness": "vibe",
       "scope": "global",
       "path": "/home/me/.vibe/skills/python-tdd/SKILL.md",
+      "source": "builtin",
+      "id": "builtin.python-tdd",
+      "protected": ["MEMORIES.md"],
       "installed": "2026-11-19"
     }
   ]
@@ -729,8 +766,8 @@ behavior with tests.
     anything is installed, and its `name` must equal the entry's
     `name` and the entry id's name part. A skill that fails is
     refused - phronesis never installs a skill it cannot fully
-    understand. The `MEMORIES.md` add-only rule (SPEC item 6.8)
-    applies to every install type.
+    understand. The protected-file rules (SPEC items 6.8, 6.18)
+    apply to every install type.
 - **14.3** Every `search`, `install`, `show`, and `update` run
   loads `sources.json` first (defaulting to SPEC item 14.1.1
   when missing or empty) and reads every registered feed - a URL

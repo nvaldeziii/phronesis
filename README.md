@@ -64,7 +64,13 @@ phronesis --init              register tab completion (bash)
   until installed. Every entry carries a mandatory `files`
   whitelist (glob patterns, SPEC item 14.2.1): only matching
   files materialize into the harness, so a fetched repository's
-  whole tree never installs.
+  whole tree never installs. An element of `files` may instead be
+  `{"pattern": <glob>, "protected": true}`: still whitelisted,
+  but the installed file is locally maintained - add-only on
+  update, a `[s]kip or [o]verwrite` prompt when the incoming copy
+  differs and again before any uninstall wipes it (SPEC item
+  6.18); `MEMORIES.md` has no hardcoded treatment, sources tag
+  their own memory convention.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
   file, `--dry-run` prints the block without writing).

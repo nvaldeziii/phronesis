@@ -52,6 +52,7 @@ class Entry:
     version: str           # live version, '-' when not locally readable
     install: dict
     files: tuple[str, ...]  # the whitelist patterns (SPEC item 14.2.1)
+    protected: tuple[str, ...]  # the protected patterns (SPEC items 14.2.1, 6.8)
     local_dir: pathlib.Path | None  # the skill dir for local installs
 
 
@@ -165,6 +166,33 @@ def feed_text(ref: str, environ: dict[str, str] | None = None) \
     return path.read_text(encoding="utf-8"), path.parent
 
 
+def _parsed_files(raw: object) -> tuple[tuple[str, ...],
+                                        tuple[str, ...]] | None:
+    """(whitelist patterns, protected patterns) of a files list (14.2.1).
+
+    None when the list is invalid; a protected pattern matching
+    SKILL.md is invalid - protecting the skill body would freeze it.
+    """
+    if not isinstance(raw, list) or not raw:
+        return None
+    patterns, protected = [], []
+    for element in raw:
+        if isinstance(element, str) and element:
+            patterns.append(element)
+            continue
+        if (isinstance(element, dict)
+                and isinstance(element.get("pattern"), str)
+                and element["pattern"]):
+            patterns.append(element["pattern"])
+            if element.get("protected") is True:
+                if fnmatch.fnmatch("SKILL.md", element["pattern"]):
+                    return None
+                protected.append(element["pattern"])
+            continue
+        return None
+    return tuple(patterns), tuple(protected)
+
+
 def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     """Feed-level validity of one entry (SPEC item 14.2.1)."""
     if not isinstance(data, dict):
@@ -180,11 +208,12 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     if not group or not name or name != data["name"]:
         return False, (f"{source}: id {data['id']!r} must be "
                        f"<group>.<name> with the name {data['name']!r}")
-    files = data.get("files")
-    if (not isinstance(files, list) or not files
-            or not all(isinstance(pattern, str) and pattern for pattern in files)):
+    if _parsed_files(data.get("files")) is None:
         return False, (f"{source}: entry {data.get('name', '?')!r} needs a "
-                       "non-empty 'files' list of glob patterns (SPEC item "
+                       "non-empty 'files' list of glob patterns - each "
+                       "element a pattern string or an object with a "
+                       "'pattern' and an optional 'protected', and no "
+                       "protected pattern matching SKILL.md (SPEC item "
                        "14.2.1)")
     install = data.get("install")
     if not isinstance(install, dict) or install.get("type") not in INSTALL_TYPES:
@@ -282,12 +311,13 @@ def load_feeds(environ: dict[str, str] | None = None) -> list[Feed]:
         entries = []
         for raw in raw_entries:
             version, local_dir = _live_version(raw, base_dir)
+            parsed = _parsed_files(raw["files"])
             entries.append(Entry(name=raw["name"], id=raw["id"],
                                  description=raw["description"],
                                  category=raw["category"], source=name,
                                  version=version,
                                  install=raw["install"],
-                                 files=tuple(raw["files"]),
+                                 files=parsed[0], protected=parsed[1],
                                  local_dir=local_dir))
         feeds.append(Feed(name=name, ref=row["ref"], base_dir=base_dir,
                           entries=entries))
@@ -502,7 +532,8 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None) \
                                category=str(data["category"]),
                                source_dir=skill_dir,
                                source=entry.source,
-                               group=entry.id.partition(".")[0])
+                               group=entry.id.partition(".")[0],
+                               protected=entry.protected)
     except BaseException:
         if temp is not None:
             temp.cleanup()

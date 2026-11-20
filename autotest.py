@@ -281,11 +281,23 @@ def check_builtin_feed() -> int:
                 and install.get("path") == name):
             problems.append("install is not a local path to the skill")
         files = entry.get("files")
-        if not (isinstance(files, list) and files
-                and any(fnmatch.fnmatch("SKILL.md", pattern)
-                        for pattern in files if isinstance(pattern, str))):
-            problems.append("the files patterns do not include SKILL.md "
+        elements = []
+        for element in files if isinstance(files, list) else []:
+            if isinstance(element, str):
+                elements.append((element, False))
+            elif isinstance(element, dict) and isinstance(
+                    element.get("pattern"), str):
+                elements.append((element["pattern"],
+                                 element.get("protected") is True))
+        if not any(fnmatch.fnmatch("SKILL.md", pattern) and not protected
+                   for pattern, protected in elements):
+            problems.append("no unprotected pattern includes SKILL.md "
                             "(SPEC item 14.2.1)")
+        if not any(protected
+                   and fnmatch.fnmatch("MEMORIES.md", pattern)
+                   for pattern, protected in elements):
+            problems.append("no protected pattern covers the MEMORIES.md "
+                            "template (SPEC items 4.7, 14.2.1)")
         for problem in problems:
             logger.error(" [FAIL] builtin_feed %s: %s", name, problem)
             errors += 1
