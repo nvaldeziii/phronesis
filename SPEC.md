@@ -689,7 +689,14 @@ behavior with tests.
     `description`, `category` required, the same contract as the
     front matter of SPEC items 4.2 and 4.3 (`name` equals the
     fetched skill's directory and `SKILL.md` name, `category` is
-    a kebab label). A `version` key MUST NOT appear: an entry that
+    a kebab label); `files` required, a non-empty list of glob
+    patterns (fnmatch rules on the path relative to the skill
+    root - `*` crosses `/`, so `*.md` sweeps the whole tree).
+    A fetched file installs into the harness only when its path
+    matches at least one pattern; anything else in the fetched
+    tree stays behind. Paths inside `.git` never install, and
+    no pattern may exclude `SKILL.md` - such a fetch refuses
+    rather than install a broken skill. A `version` key MUST NOT appear: an entry that
     carries one is skipped for the run with a stderr warning - the
     live `SKILL.md` is the only version source. Unknown keys are
     ignored, so feeds may grow.

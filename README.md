@@ -61,7 +61,10 @@ phronesis --init              register tab completion (bash)
   `git` (a repo dedicated to one skill, pinned to a tag or
   commit). No version lives in feeds: the SKILL.md of the fetched
   skill is read live, so remote entries show `-` in catalog tables
-  until installed.
+  until installed. Every entry carries a mandatory `files`
+  whitelist (glob patterns, SPEC item 14.2.1): only matching
+  files materialize into the harness, so a fetched repository's
+  whole tree never installs.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
   file, `--dry-run` prints the block without writing).

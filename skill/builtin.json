@@ -9,7 +9,10 @@
       "install": {
         "type": "local",
         "path": "fiona"
-      }
+      },
+      "files": [
+        "*.md"
+      ]
     },
     {
       "id": "builtin.memory",
@@ -19,7 +22,10 @@
       "install": {
         "type": "local",
         "path": "memory"
-      }
+      },
+      "files": [
+        "*.md"
+      ]
     },
     {
       "id": "builtin.python-tdd",
@@ -29,7 +35,10 @@
       "install": {
         "type": "local",
         "path": "python-tdd"
-      }
+      },
+      "files": [
+        "*.md"
+      ]
     },
     {
       "id": "builtin.sectionize-markdown",
@@ -39,7 +48,10 @@
       "install": {
         "type": "local",
         "path": "sectionize-markdown"
-      }
+      },
+      "files": [
+        "*.md"
+      ]
     },
     {
       "id": "builtin.specification-writer",
@@ -49,7 +61,10 @@
       "install": {
         "type": "local",
         "path": "specification-writer"
-      }
+      },
+      "files": [
+        "*.md"
+      ]
     }
   ]
 }

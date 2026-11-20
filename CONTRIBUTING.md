@@ -26,6 +26,7 @@ reading only that file should be able to follow the skill.
    ```json
    {"id": "builtin.<name>", "name": "<name>",
     "description": "<same as SKILL.md>", "category": "<same>",
+    "files": ["*.md"],
     "install": {"type": "local", "path": "<name>"}}
    ```
 
@@ -69,6 +70,7 @@ people can register. A feed is one JSON file per source
       "name": "frobnicate",
       "description": "Frobnicate a widget",
       "category": "productivity",
+      "files": ["*.md", "examples/**"],
       "install": {
         "type": "git",
         "url": "https://git.example.org/acme/frobnicate-skill.git",
@@ -85,6 +87,13 @@ people can register. A feed is one JSON file per source
   `SKILL.md` when it installs or updates, so it can never go
   stale. (Catalog tables show `-` for remote entries until
   installed.)
+- `files` is mandatory and non-empty: a list of fnmatch glob
+  patterns matched against skill-root-relative paths (`*` and
+  `**` cross `/`). Only matching files materialize into the
+  harness, so a repo's whole tree never installs; `.git` is
+  always excluded, fetched symlinks are skipped, and patterns
+  that would exclude `SKILL.md` refuse the fetch
+  ([SPEC.md item 14.2.1](./SPEC.md)).
 - `install.type` is one of:
   - `local` - a skill directory beside the feed file (offline
     works: a USB stick, a checkout; this is how the builtin feed

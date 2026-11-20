@@ -8,8 +8,10 @@ resolve through it - builtin included (SPEC item 14.1).
 from __future__ import annotations
 
 import dataclasses
+import fnmatch
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -25,6 +27,7 @@ from phronesis import state
 
 BUILTIN_REF = "builtin://"
 PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
+GIT_DIR_NAME = ".git"
 ROLLER_TAGS = ("latest", "stable")      # default ref order (14.2.2.3)
 DEFAULT_SOURCES = [{"name": "builtin", "ref": BUILTIN_REF}]
 SOURCES_NAME = "sources.json"
@@ -48,6 +51,7 @@ class Entry:
     source: str
     version: str           # live version, '-' when not locally readable
     install: dict
+    files: tuple[str, ...]  # the whitelist patterns (SPEC item 14.2.1)
     local_dir: pathlib.Path | None  # the skill dir for local installs
 
 
@@ -176,6 +180,12 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     if not group or not name or name != data["name"]:
         return False, (f"{source}: id {data['id']!r} must be "
                        f"<group>.<name> with the name {data['name']!r}")
+    files = data.get("files")
+    if (not isinstance(files, list) or not files
+            or not all(isinstance(pattern, str) and pattern for pattern in files)):
+        return False, (f"{source}: entry {data.get('name', '?')!r} needs a "
+                       "non-empty 'files' list of glob patterns (SPEC item "
+                       "14.2.1)")
     install = data.get("install")
     if not isinstance(install, dict) or install.get("type") not in INSTALL_TYPES:
         return False, (f"{source}: entry {data['name']!r} needs an install "
@@ -277,6 +287,7 @@ def load_feeds(environ: dict[str, str] | None = None) -> list[Feed]:
                                  category=raw["category"], source=name,
                                  version=version,
                                  install=raw["install"],
+                                 files=tuple(raw["files"]),
                                  local_dir=local_dir))
         feeds.append(Feed(name=name, ref=row["ref"], base_dir=base_dir,
                           entries=entries))
@@ -332,15 +343,31 @@ def _validate_fetched(skill_dir: pathlib.Path, entry: Entry) -> dict:
     return data
 
 
-def _moved_into(temp: tempfile.TemporaryDirectory,
-                skill_dir: pathlib.Path) -> pathlib.Path:
-    """Move a fetched skill into the keep-temp and drop scratch dirs."""
-    moved = pathlib.Path(temp.name) / "skill"
-    shutil.move(str(skill_dir), moved)
-    scratch = skill_dir.parent if moved != skill_dir else None
-    if scratch is not None and scratch.name.startswith("phronesis-"):
-        shutil.rmtree(scratch, ignore_errors=True)
-    return moved
+def _materialize(raw_dir: pathlib.Path, target: pathlib.Path,
+                 entry: Entry) -> pathlib.Path:
+    """Copy only the whitelisted files of a fetched tree (SPEC 14.2.1)."""
+    for root, dirs, names in os.walk(raw_dir):
+        dirs[:] = [d for d in dirs
+                   if GIT_DIR_NAME not in
+                   (pathlib.PurePosixPath(root) / d).parts]
+        for name in names:
+            source = pathlib.Path(root) / name
+            if source.is_symlink():
+                _warn(f"{entry.id}: fetched {source.name!r} is a symlink "
+                      "and is skipped")
+                continue
+            relative = source.relative_to(raw_dir).as_posix()
+            if not any(fnmatch.fnmatch(relative, pattern)
+                       for pattern in entry.files):
+                continue
+            destination = target / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+    if not (target / "SKILL.md").is_file():
+        raise SourcesError(f"{entry.id}: the 'files' patterns of the entry "
+                           "exclude SKILL.md, so the skill cannot install "
+                           "(SPEC item 14.2.1)")
+    return target
 
 
 def _fetch_archive(entry: Entry, environ) -> pathlib.Path:
@@ -453,17 +480,21 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None) \
     temp = None
     try:
         if entry.install["type"] == "local":
-            skill_dir = entry.local_dir
-            if skill_dir is None or not (skill_dir / "SKILL.md").is_file():
+            if entry.local_dir is None \
+                    or not (entry.local_dir / "SKILL.md").is_file():
                 raise SourcesError(f"{entry.id}: local skill directory "
                                    f"missing (SPEC item 14.2.2.1)")
+            raw_dir = entry.local_dir
         elif entry.install["type"] == "archive":
-            temp = tempfile.TemporaryDirectory(prefix="phronesis-keep-")
-            skill_dir = _fetch_archive(entry, environ)
-            skill_dir = _moved_into(temp, skill_dir)
+            raw_dir = _fetch_archive(entry, environ)
         else:
-            temp = tempfile.TemporaryDirectory(prefix="phronesis-keep-")
-            skill_dir = _moved_into(temp, _fetch_git(entry))
+            raw_dir = _fetch_git(entry)
+        temp = tempfile.TemporaryDirectory(prefix="phronesis-keep-")
+        temp_root = pathlib.Path(temp.name)
+        shutil.rmtree(temp_root / "skill", ignore_errors=True)
+        skill_dir = _materialize(raw_dir, temp_root / "skill", entry)
+        if raw_dir.parent.name.startswith("phronesis-"):
+            shutil.rmtree(raw_dir.parent, ignore_errors=True)
         data = _validate_fetched(skill_dir, entry)
         skill = registry.Skill(name=str(data["name"]),
                                version=str(data["version"]),

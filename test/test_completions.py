@@ -3,6 +3,10 @@
 Only verbs and arguments complete; skill names never do - search is
 the discovery path.
 """
+import json
+import pathlib
+import tempfile
+
 from phronesis import cli
 from phronesis import completions
 from phronesis import registry
@@ -12,11 +16,23 @@ def test_harness_completer_lists_registered():
     assert completions.harness_completer("") == ["vibe"]
 
 
-def test_source_completer_lists_registered():
-    # SPEC item 3.8.2: builtin is the only source until section 14 ships
-    assert completions.source_completer("") == ["builtin"]
-    assert completions.source_completer("b") == ["builtin"]
-    assert completions.source_completer("x") == []
+def test_source_completer_lists_registered(tmp_path, monkeypatch):
+    # SPEC item 3.8.2: completion offers the registered source names
+    with tempfile.TemporaryDirectory() as scratch:
+        monkeypatch.setenv("PHRONESIS_CONFIG",
+                           str(pathlib.Path(scratch) / "cfg"))
+        assert completions.source_completer("") == ["builtin"]
+        assert completions.source_completer("b") == ["builtin"]
+        assert completions.source_completer("x") == []
+        from phronesis import sources
+        path = sources.sources_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"sources": [
+            {"name": "acme", "ref": "https://example.org/acme.json"},
+            {"name": "builtin", "ref": "builtin://"},
+        ]}), encoding="utf-8")
+        assert completions.source_completer("") == ["acme", "builtin"]
+        assert completions.source_completer("a") == ["acme"]
 
 
 def test_source_argument_keeps_its_completer():

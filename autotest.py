@@ -221,6 +221,7 @@ def run_frontmatter() -> int:
 
 def check_builtin_feed() -> int:
     """The packaged builtin feed matches the bundle exactly (SPEC 14.7)."""
+    import fnmatch
     import json
 
     if not SKILL_ROOT.is_dir():
@@ -279,6 +280,12 @@ def check_builtin_feed() -> int:
                 and install.get("type") == "local"
                 and install.get("path") == name):
             problems.append("install is not a local path to the skill")
+        files = entry.get("files")
+        if not (isinstance(files, list) and files
+                and any(fnmatch.fnmatch("SKILL.md", pattern)
+                        for pattern in files if isinstance(pattern, str))):
+            problems.append("the files patterns do not include SKILL.md "
+                            "(SPEC item 14.2.1)")
         for problem in problems:
             logger.error(" [FAIL] builtin_feed %s: %s", name, problem)
             errors += 1

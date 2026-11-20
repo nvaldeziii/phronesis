@@ -36,6 +36,8 @@ def make_skill(root: pathlib.Path, name: str, version: str = "1.0.0") -> None:
 
 
 def write_feed(path: pathlib.Path, source: str, entries: list[dict]) -> None:
+    for entry in entries:  # default whitelist unless the test opts out
+        entry.setdefault("files", ["*.md"])
     path.write_text(json.dumps({"source": source, "skills": entries}, indent=2),
                     encoding="utf-8")
 
@@ -323,7 +325,8 @@ def make_repo(path: pathlib.Path, version: str, source: str = "acme",
         {"source": source, "skills": [
             {"id": f"{source}.{name}", "name": name,
              "description": f"The {name} skill", "category": "testing",
-             "install": install}]}, indent=2), encoding="utf-8")
+             "files": ["*.md"], "install": install}]}, indent=2),
+        encoding="utf-8")
     identity = ["-c", "user.name=test", "-c", "user.email=t@example.org"]
     for command in (["git", "init", "-q", str(path)],
                     ["git", "-C", str(path), "add", "."],
@@ -394,3 +397,84 @@ def test_directory_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
     assert "added source acme" in out
     code, out, _ = _run(cli, capsys, "catalog")
     assert "acme.parser" in out
+
+
+# --- the files whitelist (SPEC item 14.2.1)
+
+
+def test_feed_entry_without_files_is_skipped(config, tmp_path, capsys):
+    # SPEC item 14.2.1: an entry without a files whitelist never loads
+    make_skill(tmp_path, "parser")
+    feed = tmp_path / "acme.json"
+    entries = [{"id": "acme.parser", "name": "parser",
+                "description": "The parser skill", "category": "testing",
+                "install": {"type": "local", "path": "parser"}}]
+    feed.write_text(json.dumps({"source": "acme", "skills": entries},
+                               indent=2), encoding="utf-8")
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 2
+    assert "needs a non-empty 'files' list" in err
+
+
+def test_install_materializes_only_the_whitelisted_files(config, tmp_path,
+                                                         capsys):
+    # SPEC item 14.2.1: files that match no pattern never reach the
+    # harness; "*" crosses "/" so *.md covers the whole tree
+    make_skill(tmp_path, "parser")
+    skill = tmp_path / "parser"
+    (skill / "notes.txt").write_text("junk", encoding="utf-8")
+    (skill / "docs").mkdir()
+    (skill / "docs" / "x.md").write_text("doc", encoding="utf-8")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "parser"}}])
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    root = config / "home" / ".vibe" / "skills" / "parser"
+    assert (root / "SKILL.md").is_file()
+    assert (root / "docs" / "x.md").is_file()
+    assert not (root / "notes.txt").exists()
+
+
+def test_feed_whitelist_excluding_skill_md_is_refused(config, tmp_path,
+                                                      capsys):
+    # SPEC item 14.2.1: patterns that exclude SKILL.md refuse the fetch
+    make_skill(tmp_path, "parser")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "files": ["notes.txt"],
+         "install": {"type": "local", "path": "parser"}}])
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 2
+    assert "exclude SKILL.md" in err
+    assert not (config / "home" / ".vibe" / "skills" / "parser").exists()
+
+
+def test_fetched_symlinks_never_reach_the_harness(config, tmp_path, capsys):
+    # SPEC item 14.2.1: symlinked files are skipped with a warning
+    make_skill(tmp_path, "parser")
+    secret = tmp_path / "secret.md"
+    secret.write_text("private", encoding="utf-8")
+    (tmp_path / "parser" / "linked.md").symlink_to(secret)
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "parser"}}])
+    register(config, "acme", str(feed))
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    root = config / "home" / ".vibe" / "skills" / "parser"
+    assert (root / "SKILL.md").is_file()
+    assert not (root / "linked.md").exists()
