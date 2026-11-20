@@ -193,6 +193,14 @@ python-tdd   1.2.0    development  builtin
   skill's name substituted). The installed `MEMORIES.md` is maintained
   locally; the bundle only provides the starting template (SPEC item
   6.8). autotest enforces the file's presence (SPEC item 9.3).
+- **4.8** `lenient_frontmatter` is a reader for text that is not the
+  CLI's own: a `---` fenced YAML mapping, and it returns that
+  mapping (or `None` when the text is not one). No key is
+  required and nothing is validated against SPEC item 4.3; only
+  the untracked scan of `phronesis list` uses it (SPEC item
+  6.16). Everything that writes or removes - `install`, `update`,
+  `uninstall` - keeps the strict item 4.2 contract, so phronesis
+  never overwrites or deletes a skill it cannot fully understand.
 
 ## 5. Harnesses
 
@@ -284,10 +292,14 @@ python-tdd   1.2.0    development  builtin
 - **6.16** `phronesis list` prints one row per installation (SPEC
   item 3.9): every entry from the state file (tracked), plus every
   untracked installation - each registered harness's
-  `global_dir()` and `project_dir(cwd)` are scanned for
-  directories whose `SKILL.md` parses and whose front matter
-  `name` equals the directory name, and whose
-  `(name, harness, scope)` has no state entry. The table reuses
+  `global_dir()` and `project_dir(cwd)` are scanned (SPEC item
+  6.16.1) for directories whose `SKILL.md` holds a `---` fenced
+  YAML mapping (a lenient read of the front matter: only a mapping
+  with a `name` that equals the directory is required - harness
+  skills written outside the phronesis contract, for example
+  without `category`, are installations too), and whose
+  `(name, harness, scope)` has no state entry. A missing
+  `version` cell shows `unknown`, a missing `category` cell `-`.  The table reuses
   the SPEC item 3.3 columns; the line under each row is the
   installed skill directory path. With nothing installed it
   prints `nothing installed` and exits 0.

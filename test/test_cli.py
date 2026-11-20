@@ -778,3 +778,20 @@ def test_list_does_not_double_count_home_as_project(config, capsys,
     assert "untracked" not in out
     assert "python-tdd" in out and "builtin" in out
     assert out.count("/.vibe/skills/python-tdd") == 1
+
+
+def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
+                                              monkeypatch):
+    """A project skill without `category` is an install too (SPEC 4.8)."""
+    work = tmp_path / "work"
+    (work / ".vibe" / "skills" / "homemade").mkdir(parents=True)
+    (work / ".vibe" / "skills" / "homemade" / "SKILL.md").write_text(
+        "---\nname: homemade\nversion: 0.9.0\ndescription: mine\n---\n",
+        encoding="utf-8")
+    monkeypatch.chdir(work)
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    assert "homemade" in out and "untracked" in out
+    assert "0.9.0" in out
+    row = [line for line in out.splitlines() if line.startswith("homemade")][0]
+    assert " - " in row  # the missing category renders as a dash cell

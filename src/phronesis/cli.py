@@ -461,17 +461,18 @@ def untracked_rows() -> list[InstalledRow]:
                 skill_md = item / "SKILL.md"
                 if not skill_md.is_file():
                     continue
-                try:
-                    data = registry.parse_frontmatter(
-                        skill_md.read_text(encoding="utf-8"),
-                        origin=str(skill_md))
-                except (registry.RegistryError, OSError):
+                try:  # SPEC items 4.8, 6.16: a lenient read
+                    data = registry.lenient_frontmatter(
+                        skill_md.read_text(encoding="utf-8"))
+                except OSError:
                     continue
-                if str(data["name"]) != item.name:
+                if data is None or str(data.get("name", "")) != item.name:
                     continue
                 rows.append(InstalledRow(name=item.name,
-                                         version=str(data["version"]),
-                                         category=str(data["category"]),
+                                         version=str(data.get("version")
+                                                     or "unknown"),
+                                         category=str(data.get("category")
+                                                      or "-"),
                                          source="untracked", skill_dir=item))
     return rows
 

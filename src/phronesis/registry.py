@@ -63,6 +63,22 @@ def parse_frontmatter(text: str, origin: str = "skill") -> dict:
     return data
 
 
+def lenient_frontmatter(text: str) -> dict | None:
+    """A --- fenced YAML mapping, with nothing validated (SPEC item 4.8)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    try:
+        end = lines[1:].index("---") + 1
+    except ValueError:
+        return None
+    try:
+        data = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def skills_root():
     """The skills root: the packaged phronesis._skills, else the checkout skill/ (SPEC item 2.2)."""
     try:
