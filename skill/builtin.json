@@ -12,16 +12,6 @@
       }
     },
     {
-      "id": "builtin.linux-server-hardening",
-      "name": "linux-server-hardening",
-      "description": "Load this skill when a Linux server needs hardening before or after exposure to a network (Debian or Raspberry Pi homelab) - a numbered, human-followable checklist that audits listeners and accounts, enforces SSH key-only, closes unused accounts, scopes the firewall, sets up fail2ban and automatic security updates, and verifies every change with a real probe.",
-      "category": "security",
-      "install": {
-        "type": "local",
-        "path": "linux-server-hardening"
-      }
-    },
-    {
       "id": "builtin.memory",
       "name": "memory",
       "description": "Give a skill its own memory, a MEMORIES.md beside its SKILL.md.",

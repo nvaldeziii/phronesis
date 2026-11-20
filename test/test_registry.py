@@ -42,19 +42,17 @@ def test_skills_loads_the_bundled_python_tdd():
     assert (skill.source_dir / "SKILL.md").is_file()
 
 
-def test_skills_loads_the_bundled_linux_server_hardening():
-    assert "linux-server-hardening" in registry.SKILLS
-    skill = registry.SKILLS["linux-server-hardening"]
-    assert skill.version == "1.2.0"
-    assert skill.category == "security"
-    assert skill.description
-    assert (skill.source_dir / "SKILL.md").is_file()
-    assert (skill.source_dir / "MEMORIES.md").is_file()
+def test_the_hardening_skill_moved_to_its_own_source():
+    # moved 2026-11-20 to the nolivaldez source feed
+    # (https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening);
+    # the bundle serves it no more, and no category vanishes silently
+    assert "linux-server-hardening" not in registry.SKILLS
+    assert "security" not in registry.CATEGORIES
 
 
 def test_categories_list_the_packed_skills():
     assert "python-tdd" in registry.CATEGORIES[registry.SKILLS["python-tdd"].category]
-    assert "linux-server-hardening" in registry.CATEGORIES["security"]
+    assert registry.CATEGORIES[registry.SKILLS["python-tdd"].category] == ["python-tdd"]
 
 
 def test_skill_id_is_the_builtin_group_plus_name():
@@ -67,7 +65,5 @@ def test_skill_id_is_the_builtin_group_plus_name():
 
 def test_skills_in_category_filters_by_label():
     assert registry.skills_in_category("development") == {"python-tdd": registry.SKILLS["python-tdd"]}
-    assert registry.skills_in_category("security") == {
-        "linux-server-hardening": registry.SKILLS["linux-server-hardening"],
-    }
+    assert registry.skills_in_category("security") == {}
     assert registry.skills_in_category("nonesuch") == {}

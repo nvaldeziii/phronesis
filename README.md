@@ -96,11 +96,17 @@ phronesis/
 | Skill | Version | Category | Purpose |
 | --- | --- | --- | --- |
 | [fiona](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/fiona/SKILL.md) | 2.2.0 | productivity | Operate an llm-wiki with the fiona-assistant CLI |
-| [linux-server-hardening](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/linux-server-hardening/SKILL.md) | 1.2.0 | security | Numbered checklist to audit, harden, and verify an exposed Debian-family Linux server (SSH, accounts, firewall, fail2ban, updates) |
 | [memory](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/memory/SKILL.md) | 1.0.1 | productivity | Give a skill its own MEMORIES.md beside its SKILL.md |
 | [python-tdd](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/python-tdd/SKILL.md) | 1.2.0 | development | Minimalist TDD architect for Python work |
 | [sectionize-markdown](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/sectionize-markdown/SKILL.md) | 1.2.0 | documentation | Number headings and list items so each rule can be cited |
 | [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/specification-writer/SKILL.md) | 1.1.0 | documentation | Write structured, maintainable SPEC.md files |
+
+The `linux-server-hardening` skill moved to its own repository and is
+served through the [nolivaldez source
+feed](https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening)
+since phronesis 0.13.0: register it with
+`phronesis source add https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening/raw/main/feed.json`
+and install with `phronesis install nolivaldez.linux-server-hardening`.
 
 ## Checks
 
