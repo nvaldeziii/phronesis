@@ -26,6 +26,7 @@ except ImportError:  # pragma: no cover - only hit without argcomplete
 from phronesis import completions
 from phronesis import harnesses
 from phronesis import registry
+from phronesis import sources
 from phronesis import state
 from phronesis import version
 from phronesis.formatting import (CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR,
@@ -104,9 +105,9 @@ def build_parser() -> PhronesisParser:
                          help="run the plan without the confirmation")
     install.add_argument("--project", action="store_true",
                          help="install in the project only")
-    install.add_argument("--source", metavar="<source>", default="builtin",
-                         help="install from this origin source "
-                              "(default: builtin; SPEC item 3.11.2)"
+    install.add_argument("--source", metavar="<source>", default=None,
+                         help="install from this registered source name "
+                              "(SPEC item 3.11.2)"
                          ).completer = completions.source_completer
     harness_action = install.add_argument("--harness", metavar="<name>",
                                           default="vibe",
@@ -146,30 +147,27 @@ def _close_matches(name: str, candidates: list[str]) -> list[str]:
     return difflib.get_close_matches(name, candidates, n=3)
 
 
-def lookup_skill(name: str) -> registry.Skill:
-    """Bundled skill by name; UsageError with close matches otherwise (SPEC item 3.5)."""
-    skill = registry.SKILLS.get(name)
-    if skill is not None:
-        return skill
-    matches = _close_matches(name, [*registry.SKILLS, *registry.CATEGORIES])
-    hint = f"did you mean: {', '.join(matches)}" if matches else "run 'phronesis'"
-    raise UsageError(f"unknown skill {name!r}; {hint}")
+def resolve_entry(word: str, feeds: list[sources.Feed],
+                  source: str | None = None) -> sources.Entry:
+    """A catalog entry for a word; UsageError with close matches (3.5, 3.11)."""
+    if source is not None and not any(feed.name == source
+                                      for feed in feeds):
+        raise UsageError(f"unknown source {source!r}")  # SPEC 3.11.2
+    entry = sources.resolve(feeds, word, source)
+    if entry is not None:
+        return entry
+    candidates = {item.name for feed in feeds for item in feed.entries}
+    candidates |= {item.id for feed in feeds for item in feed.entries}
+    candidates |= {item.category for feed in feeds for item in feed.entries}
+    word_for_matches = word.rpartition(".")[2]  # an id word hints on its name
+    matches = _close_matches(word_for_matches, sorted(candidates))
+    hint = f"did you mean: {', '.join(matches)}" if matches else "run 'phronesis search'"
+    raise UsageError(f"unknown skill {word!r}; {hint}")
 
 
-def resolve_install_word(word: str, source: str) -> registry.Skill:
-    """The skill behind an install word and its --source (SPEC items 3.11.1, 3.11.3).
-
-    The word is a bare name or an id `<group>.<name>`; the id's group is
-    a namespace, not the source, and today only `builtin` exists. The
-    id and the source are independent: --source picks where to look.
-    """
-    if source != "builtin":  # SPEC item 3.11.3: no other source yet
-        raise UsageError(f"source {source!r} is not implemented yet "
-                         "(SPEC section 14)")
-    name = word
-    if "." in word:  # an id word: split off the group (SPEC item 3.11.1)
-        _group, _, name = word.partition(".")
-    return lookup_skill(name)
+def feed_entries() -> list[sources.Entry]:
+    """The name-deduped catalog of every registered source (14.4)."""
+    return sources.catalog(sources.load_feeds())
 
 
 MEMORY_FILE = "MEMORIES.md"
@@ -388,36 +386,49 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
     if not entries:
         print("nothing installed")
         return 0
-    updates = []  # (entry, skill, root)
+    feeds = sources.load_feeds()  # SPEC item 14.5: re-fetch from origins
+    updates = []  # (state entry, fetched skill, root, temp dir or None)
     for entry in entries:
-        skill = registry.SKILLS.get(entry["name"])
-        if skill is None:
-            print(f"phronesis: skill {entry['name']!r} is no longer bundled; "
-                  f"kept as is", file=sys.stderr)
+        origin = entry.get("source", "builtin")  # legacy rows are builtin
+        resolved = sources.resolve(feeds, entry["name"], source=origin)
+        if resolved is None:
+            print(f"phronesis: skill {entry['name']!r} is in no registered "
+                  f"source anymore; kept as is", file=sys.stderr)
+            continue
+        try:
+            skill, temp = sources.fetch(resolved, feeds)
+        except sources.SourcesError as error:
+            print(f"phronesis: {error}", file=sys.stderr)
             continue
         # path is <skills root>/<name>/SKILL.md: the root is two levels up
-        updates.append((entry, skill, pathlib.Path(entry["path"]).parent.parent))
+        root = pathlib.Path(entry["path"]).parent.parent
+        updates.append((entry, skill, root, temp))
     if not updates:
         print("nothing to update")
         return 0
-    for entry, skill, _root in updates:
-        name = colorize(skill.name, NAME_COLOR)
-        old = colorize(entry["version"], CATEGORY_COLOR)
-        new = colorize(skill.version, VERSION_COLOR)
-        if pathlib.Path(entry["path"]).is_file():
-            print(f"would update {name} {old} -> {new} "
+    try:
+        for entry, skill, _root, _temp in updates:
+            name = colorize(skill.name, NAME_COLOR)
+            old = colorize(entry["version"], CATEGORY_COLOR)
+            new = colorize(skill.version, VERSION_COLOR)
+            if pathlib.Path(entry["path"]).is_file():
+                print(f"would update {name} {old} -> {new} "
+                      f"({entry['harness']}, {entry['scope']})")
+            else:
+                print(f"would reinstall {name} {new} "
+                      f"({entry['harness']}, {entry['scope']})")
+        if not confirm("update", len(updates), force, ask):
+            print("aborted")
+            return 0
+        for entry, skill, root, _temp in updates:
+            copy_skill(skill, root)
+            print(f"updated {skill.name} {entry['version']} -> {skill.version} "
                   f"({entry['harness']}, {entry['scope']})")
-        else:
-            print(f"would reinstall {name} {new} "
-                  f"({entry['harness']}, {entry['scope']})")
-    if not confirm("update", len(updates), force, ask):
-        print("aborted")
-        return 0
-    for entry, skill, root in updates:
-        copy_skill(skill, root)
-        print(f"updated {skill.name} {entry['version']} -> {skill.version} "
-              f"({entry['harness']}, {entry['scope']})")
-        state.refresh_version(all_entries, entry, skill.version)
+            state.refresh_version(all_entries, entry, skill.version)
+    finally:
+        for _entry, _skill, _root, temp in updates:
+            if temp is not None:
+                temp.cleanup()
     state.save(all_entries, path)
     return 0
 
@@ -428,7 +439,7 @@ def show_skills(skills) -> None:
 
 
 def search_skills(pattern: str | None) -> int:
-    """Regex search over the bundled catalog (SPEC item 3.4)."""
+    """Regex search over every registered source (SPEC item 3.4)."""
     matcher = None
     if pattern:
         try:
@@ -436,10 +447,10 @@ def search_skills(pattern: str | None) -> int:
         except re.error as error:
             raise UsageError(f"invalid regex {pattern!r}: {error}") from error
     matches = []
-    for skill in sorted(registry.SKILLS.values(), key=lambda s: s.name):
+    for entry in sorted(feed_entries(), key=lambda e: e.name):
         if matcher is None or matcher.search(
-                f"{skill.name} {skill.id} {skill.description} {skill.category}"):
-            matches.append(skill)
+                f"{entry.name} {entry.id} {entry.description} {entry.category}"):
+            matches.append(entry)
     if not matches:
         print("no match")
         return 0
@@ -464,13 +475,14 @@ class InstalledRow:
         return str(self.skill_dir)
 
 
-def tracked_row(entry: dict) -> InstalledRow:
-    """One tracked entry as a row (SPEC items 6.16, 6.17)."""
+def tracked_row(entry: dict, feed_by_name: dict) -> InstalledRow:
+    """One tracked entry as a row (SPEC items 6.16, 6.17, 14.5)."""
     skill_dir = pathlib.Path(entry["path"]).parent
-    bundled = registry.SKILLS.get(entry["name"])
+    catalog_entry = feed_by_name.get((entry.get("source", "builtin"),
+                                      entry["name"]))
     category = "-"
-    if bundled is not None:
-        category = bundled.category
+    if catalog_entry is not None:
+        category = catalog_entry.category
     else:
         skill_md = skill_dir / "SKILL.md"
         try:
@@ -480,11 +492,13 @@ def tracked_row(entry: dict) -> InstalledRow:
         except (registry.RegistryError, OSError):
             pass
     return InstalledRow(name=entry["name"],
-                        id=bundled.id if bundled is not None
-                        else entry["name"],
+                        id=entry.get("id") or (catalog_entry.id
+                                               if catalog_entry is not None
+                                               else entry["name"]),
                         version=entry["version"],
                         category=category,
-                        source="builtin" if bundled is not None else "unknown",
+                        source=entry.get("source", "builtin")
+                        if catalog_entry is not None else "unknown",
                         skill_dir=skill_dir)
 
 
@@ -528,7 +542,11 @@ def untracked_rows() -> list[InstalledRow]:
 
 def list_installed() -> int:
     """Every installation, tracked or not (SPEC items 6.16 to 6.17)."""
-    rows = [tracked_row(entry) for entry in state.load(state.state_path())]
+    loaded_feeds = sources.load_feeds()
+    feed_by_name = {(feed.name, item.name): item
+                    for feed in loaded_feeds for item in feed.entries}
+    rows = [tracked_row(entry, feed_by_name)
+            for entry in state.load(state.state_path())]
     rows.extend(untracked_rows())
     if not rows:
         print("nothing installed")
@@ -538,15 +556,9 @@ def list_installed() -> int:
     return 0
 
 
-SOURCES_NAME = "sources.json"
 SOURCES_SHAPE = ('{"sources": [{"name": "...", '
                  '"ref": "<path-or-url>"}]}')
 FALLBACK_EDITOR = "vi"
-
-
-def sources_path() -> pathlib.Path:
-    """The sources file under the phronesis config directory (SPEC item 14.1)."""
-    return state.config_home() / "phronesis" / SOURCES_NAME
 
 
 def editor_command(path: pathlib.Path) -> list[str]:
@@ -558,12 +570,13 @@ def editor_command(path: pathlib.Path) -> list[str]:
 
 def edit_source_file() -> int:
     """Create the sources file when missing, then open it (SPEC item 14.8)."""
-    path = sources_path()
+    path = sources.sources_path()
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"sources": []}, indent=2) + "\n",
+        path.write_text(json.dumps({"sources": sources.DEFAULT_SOURCES},
+                                   indent=2) + "\n",
                         encoding="utf-8")
-        print(f"created {path} with an empty source list; expected shape:")
+        print(f"created {path} with the default builtin source; a source row:")
         print(SOURCES_SHAPE)
     command = editor_command(path)
     try:
@@ -576,7 +589,7 @@ def edit_source_file() -> int:
 
 def show_usage() -> None:
     """The apt-style usage block for the bare call (SPEC item 3.10)."""
-    print(f"phronesis {version()} ({len(registry.SKILLS)} bundled skills)")
+    print(f"phronesis {version()} ({len(feed_entries())} skills)")
     print("Usage: phronesis [options] <verb> [<args>]")
     print()
     print("phronesis is a package manager for agent skills: SKILL.md "
@@ -607,21 +620,27 @@ def dispatch(parsed: argparse.Namespace) -> int:
         show_usage()
         return 0
     if verb == "catalog":  # SPEC item 3.1.1
-        show_skills(registry.SKILLS.values())
+        show_skills(feed_entries())
         return 0
     if verb == "search":
         return search_skills(parsed.pattern)
     if verb == "show":
-        skill = lookup_skill(parsed.skill)
-        show_skills([skill])
+        entry = resolve_entry(parsed.skill, sources.load_feeds())
+        show_skills([entry])
         print()
-        print(f"install: phronesis install {skill.name}")
+        print(f"install: phronesis install {entry.id}")
         return 0
     if verb == "install":
-        skill = resolve_install_word(parsed.skill, parsed.source)
+        feeds = sources.load_feeds()
+        entry = resolve_entry(parsed.skill, feeds, parsed.source)
         harness = harnesses.lookup(parsed.harness)
         scope = "project" if parsed.project else "global"
-        return install_skills([skill], harness, scope, parsed.force)
+        skill, temp = sources.fetch(entry, feeds)
+        try:
+            return install_skills([skill], harness, scope, parsed.force)
+        finally:
+            if temp is not None:
+                temp.cleanup()
     if verb == "uninstall":
         harness = harnesses.lookup(parsed.harness)
         scope = "project" if parsed.project else "global"
@@ -633,9 +652,10 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb == "source":  # SPEC item 3.1.2
         if parsed.source_verb == "edit":  # SPEC item 14.8: the shipped piece
             return edit_source_file()
-        if parsed.source_verb == "add":  # SPEC item 14.6, planned
-            raise UsageError("add is not implemented yet (SPEC section "
-                             "14); sources are planned")
+        if parsed.source_verb == "add":  # SPEC item 14.6
+            name = sources.add_source(parsed.ref)
+            print(f"added source {name} -> {parsed.ref}")
+            return 0
         raise UsageError("a `source` sub-command is required: add or edit")
     raise UsageError(f"unknown command {verb!r}")
 
@@ -648,6 +668,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
         return dispatch(parsed)
-    except (UsageError, state.StateError, harnesses.HarnessError) as error:
+    except (UsageError, state.StateError, harnesses.HarnessError,
+            sources.SourcesError) as error:
         print(f"phronesis: {error}", file=sys.stderr)
         return 2

@@ -219,6 +219,72 @@ def run_frontmatter() -> int:
     return check_skills_dir() + sum(check_frontmatter(path) for path in skills)
 
 
+def check_builtin_feed() -> int:
+    """The packaged builtin feed matches the bundle exactly (SPEC 14.7)."""
+    import json
+
+    if not SKILL_ROOT.is_dir():
+        return 0
+    feed_path = SKILL_ROOT / "builtin.json"
+    if not feed_path.is_file():
+        logger.error(" [FAIL] builtin_feed %s: missing", feed_path)
+        return 1
+    try:
+        data = json.loads(feed_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        logger.error(" [FAIL] builtin_feed %s: %s", feed_path, error)
+        return 1
+    entries = data.get("skills") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or data.get("source") != "builtin":
+        logger.error(" [FAIL] builtin_feed %s: expected source 'builtin' "
+                     "with a 'skills' list", feed_path)
+        return 1
+    by_name = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            logger.error(" [FAIL] builtin_feed %s: entry %r has no name",
+                         feed_path, entry)
+            return 1
+        if by_name.setdefault(entry["name"], entry) is not entry:
+            logger.error(" [FAIL] builtin_feed %s: duplicate entry %r",
+                         feed_path, entry["name"])
+            return 1
+    errors = 0
+    disks = sorted(path.parent for path in SKILL_ROOT.glob("*/SKILL.md"))
+    disk_names = {d.name for d in disks}
+    for name in sorted(set(by_name) | disk_names):
+        entry = by_name.get(name)
+        skill_md = SKILL_ROOT / name / "SKILL.md"
+        front = parse_frontmatter(skill_md) if skill_md.is_file() else None
+        if entry is None:
+            logger.error(" [FAIL] builtin_feed: skill %s has no feed row",
+                         name)
+            errors += 1
+            continue
+        if front is None:
+            logger.error(" [FAIL] builtin_feed: feed row %s has no skill", name)
+            errors += 1
+            continue
+        install = entry.get("install")
+        problems = []
+        if "version" in entry:
+            problems.append("carries a version key (14.2.1)")
+        if entry.get("id") != f"builtin.{name}":
+            problems.append(f"id {entry.get('id')!r} is not builtin.{name!r}")
+        if entry.get("description") != str(front["description"]):
+            problems.append("description does not match the SKILL.md")
+        if entry.get("category") != str(front["category"]):
+            problems.append("category does not match the SKILL.md")
+        if not (isinstance(install, dict)
+                and install.get("type") == "local"
+                and install.get("path") == name):
+            problems.append("install is not a local path to the skill")
+        for problem in problems:
+            logger.error(" [FAIL] builtin_feed %s: %s", name, problem)
+            errors += 1
+    return errors
+
+
 def run_each(check, suffixes: tuple[str, ...]) -> int:
     """Apply a per-file check to every repo file with a suffix."""
     return sum(check(path) for path in iter_files(REPO_ROOT, suffixes))
@@ -242,6 +308,7 @@ CHECKS = {
     "pycodestyle": functools.partial(run_on_all, check_pycodestyle, (".py",)),
     "shellcheck": run_shellcheck,
     "frontmatter": run_frontmatter,
+    "builtin_feed": check_builtin_feed,
     "markdown": functools.partial(run_on_all, check_markdown, (".md",)),
     "pytest": run_pytest,
 }

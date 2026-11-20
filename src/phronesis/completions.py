@@ -8,6 +8,7 @@ large, and search is the discovery path (SPEC item 3.8.1).
 from __future__ import annotations
 
 from phronesis import harnesses
+from phronesis import sources
 
 
 def harness_completer(prefix: str, **_kwargs) -> list[str]:
@@ -16,5 +17,9 @@ def harness_completer(prefix: str, **_kwargs) -> list[str]:
 
 
 def source_completer(prefix: str, **_kwargs) -> list[str]:
-    """Source names for install --source (SPEC items 3.8, 3.8.2, 14.1)."""
-    return [name for name in ("builtin",) if name.startswith(prefix)]
+    """Registered source names for install --source (SPEC items 3.8, 3.8.2)."""
+    try:
+        names = [row["name"] for row in sources.registered()]
+    except sources.SourcesError:
+        names = [sources.DEFAULT_SOURCES[0]["name"]]
+    return [name for name in names if name.startswith(prefix)]

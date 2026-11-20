@@ -192,7 +192,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   path, wrapped and indented like a description.
 - **3.10** A bare `phronesis` (no verb) prints the apt-style
   usage block on stdout and exits 0:
-  the line `phronesis <version> (<N> bundled skills)`, then
+  the line `phronesis <version> (<N> skills)`, then
   `Usage: phronesis [options] <verb> [<args>]`, a blank line, a
   one-paragraph description of the tool, a blank line, and
   `Most used verbs:` followed by one indented line per verb in
@@ -215,19 +215,19 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
     its id resolve to the same bundled skill:
     `install memory` == `install builtin.memory`.
   - **3.11.2** `--source <name>` selects the origin source -
-    where to look the skill up - defaulting to `builtin`.
-    `install builtin.memory --source builtin` names the same
-    skill as `install builtin.memory`; once SPEC section 14
-    ships, `install mozilla.firefox-skill --source github` will
-    resolve that id inside the user's `github` feed. An id word
+    where to look a bare name up - one of the registered source
+    names (SPEC item 14.1); an unknown source exits 2 with
+    `unknown source <name>`. Without it, a name resolves across
+    every registered source, colliding names resolving by the
+    SPEC item 14.4 registration order (builtin wins). An id word
     names the skill, not the source, so a group prefix never
-    implies one.
-  - **3.11.3** Only the `builtin` source exists while SPEC
-    section 14 has not shipped: `--source <other>` resolves to
-    exit 2 with `source <other> is not implemented yet` on
-    stderr. An id whose group is not `builtin` names no bundled
-    skill today, so it exits 2 with the SPEC item 3.5 close
-    matches.
+    implies one: `install builtin.memory` and
+    `install memory` name the same skill inside the builtin
+    feed, and `install mozilla.firefox-skill` works once a
+    registered feed carries that id.
+  - **3.11.3** A word that names no catalog entry exits 2 with
+    the SPEC item 3.5 close matches over the ids and names of
+    every registered source.
 
 ## 4. Skill registry and front matter
 
@@ -371,11 +371,12 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   directories coincide - that directory is scanned once, under the
   scope that saw it first (global), and cannot produce a duplicate
   row.
-- **6.17** The `source` column: `builtin` when the installation's
-  skill is bundled, `unknown` for a tracked entry whose skill is
-  no longer bundled, `untracked` for an install found on disk with
-  no state entry. The bundled catalog tables (`catalog`, `search`,
-  `show`) show `builtin` for every row.
+- **6.17** The `source` column: the recorded source of the state
+  entry (SPEC item 14.5; `builtin` for legacy entries recorded
+  before 0.11.0), `unknown` for a tracked entry whose skill is in
+  no registered feed, `untracked` for an install found on disk
+  with no state entry. The catalog tables (`catalog`, `search`,
+  `show`) show each entry's feed name.
   - **6.17.1** The `id` column (SPEC item 3.3.3) of a list row:
   a bundled installation shows its `<group>.<name>` id
   (`builtin.python-tdd`); a tracked entry whose skill left the
@@ -595,18 +596,13 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 
 ## 14. Sources (planned - not implemented)
 
-Everything in this section is design intent, recorded before
-implementation on purpose (owner requests 2026-11-20). Until an
-item ships, the behavior it describes does not exist;
-`phronesis source add <ref>` parses its argument and exits 2 with
-`add is not implemented yet`, and `install --source <name>`
-exits 2 the same way (SPEC item 3.11.3). The one shipped exception
-is `source edit` (SPEC item 14.8). The section was rewritten
-2026-11-20 per the owner's standardization request: the bundle is
-no longer a special case - every skill, builtin included, arrives
-through one uniform source-feed pipeline (the winget model, where
-the community repository is itself just a source the client can
-remove).
+This section shipped with 0.11.0 (2026-11-20, owner request):
+one uniform source-feed pipeline serves every verb, builtin
+included (the winget model, where the community repository is
+itself just a source the client can remove). `source remove`
+(SPEC item 14.6) stays planned, and feed entries may not carry a
+`version` key (14.2.1). Everything else described here is real
+behavior with tests.
 
 - **14.1** One pipeline: every skill comes from a source feed.
   phronesis never reads the packaged `phronesis._skills` tree
@@ -614,17 +610,22 @@ remove).
   `builtin` source, packaged inside the wheel and registered by
   default. A machine whose sources file is missing behaves as if
   it held exactly the default of SPEC item 14.1.1 (the implicit
-  default; `source edit` materializes it, SPEC item 14.8).
+  default; `source edit` materializes it, SPEC item 14.8); an
+  empty `sources` list behaves the same - turning builtin off
+  means deleting its row, not emptying the file.
   Registered sources live in `sources.json` under the phronesis
   config directory (SPEC item 8.1):
-  - **14.1.1** Default content, and the created-file shape of
-    `source edit` once this section ships:
+  - **14.1.1** Default content, materialized by `source edit`
+    when it creates the file (since 0.11.0):
     `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
   - **14.1.2** A source `ref` is `builtin://` (reserved: the
     packaged builtin feed), a local path (a feed file or the
     packaged one), or an `https://` URL. Nothing else is a ref;
     an unparseable ref is refused at registration and warned
-    about at read time.
+    about at read time. The packaged builtin feed is
+    `phronesis._skills/builtin.json` (the repository's
+    `skill/builtin.json`, shipped in the wheel): its `local`
+    paths are the sibling skill directories.
 - **14.2** The standard feed document: one JSON file per source.
   No version key exists in a feed (owner decision 2026-11-20): the
   version is read live from the fetched `SKILL.md` at
@@ -684,7 +685,8 @@ remove).
       reaches `phronesis/_skills/`, and how a USB stick or an
       unpublished checkout works offline. The 0.8-era `builtin`
       install type is gone: the bundle is a `local` feed.
-    - **14.2.2.2** `archive`: `url` is `https://`, `sha256` is
+    - **14.2.2.2** `archive`: `url` is `https://` (or a `file://`
+      URI for offline archives), `sha256` is
       required (the winget `InstallerSha256` pattern: verified
       after the download, a mismatch aborts with nothing written),
       the archive is extracted refusing absolute paths, `..`, and
@@ -701,10 +703,10 @@ remove).
     understand. The `MEMORIES.md` add-only rule (SPEC item 6.8)
     applies to every install type.
 - **14.3** Every `search`, `install`, `show`, and `update` run
-  loads `sources.json` first (defaulting to SPEC item 14.1.1 when
-  missing) and reads every registered feed - a URL feed is
-  downloaded to a cache directory under the config home,
-  re-fetched per run; a path feed is read from disk; `builtin://`
+  loads `sources.json` first (defaulting to SPEC item 14.1.1
+  when missing or empty) and reads every registered feed - a URL
+  feed is downloaded into the `cache/` directory under the
+  config home, overwritten on every fetch; a path feed is read from disk; `builtin://`
   resolves to the packaged feed. A source that cannot be read or
   does not parse produces a stderr warning and is skipped for that
   run; the exit code stays 0 unless no source survives (exit 2).
@@ -726,11 +728,14 @@ remove).
   source vanished shows `unknown` (SPEC item 6.17) and update
   keeps it as is (SPEC item 7.4).
 - **14.6** `phronesis source add <path-or-url>` validates that
-  the referenced feed exists and parses as a feed document
-  (14.2) - the builtin feed and `builtin://` are accepted refs -
-  downloads nothing but stores the reference, and prints the
-  source name. A `source remove` counterpart is planned. Removal
-  of a source never uninstalls the skills that came from it.
+  the referenced feed exists and parses at the feed level
+  (14.2) - `builtin://` is an accepted ref - downloads nothing
+  but stores the reference, and prints the source name. The
+  feed's own `source` key names the registered row; a name
+  that is already registered exits 2 with
+  `source '<name>' is already registered`. A `source remove`
+  counterpart is planned. Removal of a source never uninstalls
+  the skills that came from it.
 - **14.7** Autotest gains a drift check: the packaged builtin feed
   lists exactly the `skill/` directories of the checkout, with
   matching names, categories, descriptions, and ids
@@ -742,9 +747,9 @@ remove).
   user's editor: `$VISUAL`, else `$EDITOR`, else `vi`; the editor
   command may carry arguments and is split on whitespace, the
   file path appended. The run creates `sources.json` when it does
-  not exist (0.9.x creates it with `{"sources": []}` and a hint;
-  once section 14 ships, creation materializes the SPEC item
-  14.1.1 default instead), then launches the editor and exits with
+  not exist (materializing the SPEC item 14.1.1 default since
+  0.11.0; 0.9.x and 0.10.x created `{"sources": []}` instead),
+  then launches the editor and exits with
   the editor's exit code; an editor that cannot launch exits 2.
 - **14.9** Trust posture: a skill is an instruction package for an
   agent with the user's powers - a source feed is only as

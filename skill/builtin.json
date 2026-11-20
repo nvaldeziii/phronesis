@@ -1,0 +1,65 @@
+{
+  "source": "builtin",
+  "skills": [
+    {
+      "id": "builtin.fiona",
+      "name": "fiona",
+      "description": "Operate an llm-wiki with the fiona-assistant CLI.",
+      "category": "productivity",
+      "install": {
+        "type": "local",
+        "path": "fiona"
+      }
+    },
+    {
+      "id": "builtin.linux-server-hardening",
+      "name": "linux-server-hardening",
+      "description": "Load this skill when a Linux server needs hardening before or after exposure to a network (Debian or Raspberry Pi homelab) - a numbered, human-followable checklist that audits listeners and accounts, enforces SSH key-only, closes unused accounts, scopes the firewall, sets up fail2ban and automatic security updates, and verifies every change with a real probe.",
+      "category": "security",
+      "install": {
+        "type": "local",
+        "path": "linux-server-hardening"
+      }
+    },
+    {
+      "id": "builtin.memory",
+      "name": "memory",
+      "description": "Give a skill its own memory, a MEMORIES.md beside its SKILL.md.",
+      "category": "productivity",
+      "install": {
+        "type": "local",
+        "path": "memory"
+      }
+    },
+    {
+      "id": "builtin.python-tdd",
+      "name": "python-tdd",
+      "description": "Minimalist TDD architect for Python work",
+      "category": "development",
+      "install": {
+        "type": "local",
+        "path": "python-tdd"
+      }
+    },
+    {
+      "id": "builtin.sectionize-markdown",
+      "name": "sectionize-markdown",
+      "description": "Number every heading and list item of a markdown file so each rule, step, or fact has a stable id to cite.",
+      "category": "documentation",
+      "install": {
+        "type": "local",
+        "path": "sectionize-markdown"
+      }
+    },
+    {
+      "id": "builtin.specification-writer",
+      "name": "specification-writer",
+      "description": "Load when writing or updating project specifications (SPEC.md). Expert in creating structured and maintainable specification documents.",
+      "category": "documentation",
+      "install": {
+        "type": "local",
+        "path": "specification-writer"
+      }
+    }
+  ]
+}

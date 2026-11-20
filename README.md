@@ -32,7 +32,7 @@ phronesis install <skill>     install globally (~/.vibe/skills; --project for .v
 phronesis uninstall <skill>   remove it again (--project for the project scope)
 phronesis update [skill]      update every installed skill, or just one
 phronesis list                list every installation, tracked or untracked
-phronesis source add <ref>    add a source feed (planned; exits 2 for now)
+phronesis source add <ref>    register a source feed (path, URL, or builtin://)
 phronesis source edit         open the sources file in your $VISUAL / $EDITOR
 phronesis --init              register tab completion (bash)
 ```
@@ -50,10 +50,18 @@ phronesis --init              register tab completion (bash)
   row.
 - Installations are recorded in a per-machine state file
   (`~/.config/phronesis/installed.json`), which powers `update`.
-- External sources (JSON feeds with archive or git installs),
-  `add-source`, and reading the sources file are planned: SPEC
-  section 14 holds the design; `edit-source` ships so you can lay
-  your sources out by hand.
+- Every skill arrives through one uniform source-feed pipeline
+  (SPEC section 14): the bundle itself is the `builtin` source, a
+  packaged feed registered by default, and `source add` / `source
+  edit` manage `~/.config/phronesis/sources.json`. A feed is one
+  JSON document whose entries carry an `id` (`<group>.<name>`,
+  e.g. `acme.parser`), a name, description, category, and an
+  install spec: `local` (a directory beside the feed - offline),
+  `archive` (https or file URL with a mandatory `sha256`), or
+  `git` (a repo dedicated to one skill, pinned to a tag or
+  commit). No version lives in feeds: the SKILL.md of the fetched
+  skill is read live, so remote entries show `-` in catalog tables
+  until installed.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
   file, `--dry-run` prints the block without writing).
@@ -102,6 +110,9 @@ phronesis/
 - **python_syntax** — every `.py` file parses (`ast.parse`)
 - **pycodestyle** — PEP 8 style on every `.py` file
 - **shellcheck** — every shell script (`.sh`, `.bash`, or shebang)
+- **builtin_feed** — `skill/builtin.json` (the packaged `builtin`
+  source feed) lists exactly the bundled skills, with matching
+  id, name, description, and category, and no `version` key
 - **frontmatter** — every `skill/<name>/SKILL.md` carries a `---` fenced
   YAML header with `name`, `version`, `description`, `category`; `name`
   matches the directory, `version` is `x.y.z`, `category` is kebab

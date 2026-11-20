@@ -140,7 +140,7 @@ def test_show_one_skill_prints_install_hint(config, capsys):
     code, out, _ = run(capsys, "show", "python-tdd")
     assert code == 0
     assert out.count("python-tdd") >= 2
-    assert "install: phronesis install python-tdd" in out
+    assert "install: phronesis install builtin.python-tdd" in out
 
 
 def test_show_unknown_skill_suggests(config, capsys):
@@ -207,11 +207,10 @@ def test_install_with_explicit_builtin_source_works(config, capsys):
     assert "installed memory" in out
 
 
-def test_install_with_another_source_exits_two(config, capsys):
+def test_install_with_unknown_source_exits_two(config, capsys):
     code, _, err = run(capsys, "install", "memory", "--source", "github", "-f")
     assert code == 2
-    assert "source 'github'" in err
-    assert "not implemented yet" in err
+    assert "unknown source 'github'" in err
     target = config.parent / "home" / ".vibe" / "skills" / "memory"
     assert not target.exists()
 
@@ -452,7 +451,7 @@ def test_update_warns_for_unbundled_skill(config, capsys):
                  "installed": "2026-01-01"}], path)
     code, out, err = run(capsys, "update")
     assert code == 0
-    assert "no longer bundled" in err
+    assert "no registered source" in err
 
 
 def test_update_reinstalls_a_missing_target(config, capsys, tmp_path):
@@ -552,7 +551,7 @@ def test_update_with_no_bundled_target_prompts_nothing(config, capsys):
                  "installed": "2026-01-01"}], path)
     code, out, err = run(capsys, "update")
     assert code == 0
-    assert "no longer bundled" in err
+    assert "no registered source" in err
     assert "nothing to update" in out
 
 
@@ -626,11 +625,10 @@ def test_list_of_untracked_project_scope(config, capsys, tmp_path,
 # --- source add / source edit (SPEC items 3.1.2, 14.6, 14.8)
 
 
-def test_source_add_is_not_implemented(config, capsys):
-    code, _, err = run(capsys, "source", "add",
-                       "https://example.net/feed.json")
+def test_source_add_with_an_unreadable_feed_exits_two(config, capsys):
+    code, _, err = run(capsys, "source", "add", "/nonexistent/feed.json")
     assert code == 2
-    assert "not implemented" in err
+    assert "cannot read the feed" in err
 
 
 def test_source_without_a_sub_verb_exits_two(config, capsys):
@@ -653,7 +651,7 @@ def test_edit_source_creates_the_file_and_opens_the_editor(
     code, out, _ = run(capsys, "source", "edit")
     assert code == 0
     data = json.loads(sources_path(config).read_text(encoding="utf-8"))
-    assert data == {"sources": []}
+    assert data == {"sources": [{"name": "builtin", "ref": "builtin://"}]}
     assert "created" in out and str(sources_path(config)) in out
 
 
@@ -662,7 +660,7 @@ def test_edit_source_exits_with_the_editors_code(config, capsys, monkeypatch):
     code, _, _ = run(capsys, "source", "edit")
     assert code == 1
     assert json.loads(sources_path(config).read_text(encoding="utf-8")) == {
-        "sources": []}
+        "sources": [{"name": "builtin", "ref": "builtin://"}]}
 
 
 def test_edit_source_prefers_visual_over_editor(config, capsys, monkeypatch):
@@ -716,7 +714,9 @@ def test_installed_json_is_plain_json(config, capsys):
     data = json.loads(state.state_path().read_text(encoding="utf-8"))
     assert set(data) == {"skills"}
     assert set(data["skills"][0]) == {"name", "version", "harness", "scope",
-                                      "path", "installed"}
+                                      "path", "source", "id", "installed"}
+    assert data["skills"][0]["source"] == "builtin"  # SPEC item 14.5
+    assert data["skills"][0]["id"] == "builtin.python-tdd"
 
 
 # --- uninstall (SPEC items 6.6, 6.7, 8.4)

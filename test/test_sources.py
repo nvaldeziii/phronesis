@@ -1,0 +1,303 @@
+"""Source-feed tests: registration, feeds, fetch, source add (SPEC 14)."""
+import hashlib
+import json
+import pathlib
+import shutil
+import subprocess
+import zipfile
+
+import pytest
+
+from phronesis import harnesses
+from phronesis import sources
+
+
+SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
+            "description: {description}\ncategory: {category}\n---\n"
+            "# {name}\nUse it wisely.\n")
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    """An isolated config home and an isolated vibe home."""
+    monkeypatch.setenv("PHRONESIS_CONFIG", str(tmp_path / "cfg"))
+    harnesses.HARNESS_REGISTRY["vibe"].home = tmp_path / "home"
+    yield tmp_path
+    harnesses.HARNESS_REGISTRY["vibe"].home = None
+
+
+def make_skill(root: pathlib.Path, name: str, version: str = "1.0.0") -> None:
+    skill_dir = root / name
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        SKILL_MD.format(name=name, version=version,
+                        description=f"The {name} skill", category="testing"),
+        encoding="utf-8")
+
+
+def write_feed(path: pathlib.Path, source: str, entries: list[dict]) -> None:
+    path.write_text(json.dumps({"source": source, "skills": entries}, indent=2),
+                    encoding="utf-8")
+
+
+def register(config: pathlib.Path, name: str, ref: str) -> None:
+    path = sources.sources_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = sources.registered()
+    rows.append({"name": name, "ref": ref})
+    path.write_text(json.dumps({"sources": rows}, indent=2), encoding="utf-8")
+
+
+# --- registration (SPEC items 14.1, 14.1.1)
+
+
+def test_missing_sources_file_means_default_builtin(config):
+    assert sources.registered() == sources.DEFAULT_SOURCES
+
+
+def test_empty_sources_list_means_default_builtin(config):
+    path = sources.sources_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"sources": []}), encoding="utf-8")
+    assert sources.registered() == sources.DEFAULT_SOURCES  # 14.1
+
+
+def test_broken_sources_file_raises(config):
+    path = sources.sources_path()
+    path.parent.mkdir(parents=True)
+    path.write_text("not json", encoding="utf-8")
+    with pytest.raises(sources.SourcesError):
+        sources.registered()
+
+
+# --- feed parsing (SPEC items 14.2, 14.2.1)
+
+
+def test_feed_entry_with_a_version_key_is_skipped(config, tmp_path):
+    feed = tmp_path / "acme.json"
+    make_skill(tmp_path, "parser")
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "parse things", "category": "testing",
+         "version": "1.0.0",
+         "install": {"type": "local", "path": "parser"}},
+        {"id": "acme.other", "name": "other",
+         "description": "other things", "category": "testing",
+         "install": {"type": "local", "path": "other"}},
+    ])
+    make_skill(tmp_path, "other")
+    _name, entries = sources.parse_feed(feed.read_text(encoding="utf-8"),
+                                        source_hint=str(feed))
+    assert [entry["name"] for entry in entries] == ["other"]
+
+
+def test_feed_ids_must_be_group_name(config, tmp_path):
+    make_skill(tmp_path, "parser")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "parser", "name": "parser",  # no group
+         "description": "x", "category": "testing",
+         "install": {"type": "local", "path": "parser"}},
+    ])
+    _name, entries = sources.parse_feed(feed.read_text(encoding="utf-8"),
+                                        source_hint=str(feed))
+    assert entries == []
+
+
+def test_local_feed_reads_live_versions(config, tmp_path):
+    make_skill(tmp_path, "parser", version="3.2.1")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "parser"}},
+    ])
+    register(config, "acme", str(feed))
+    entries = sources.catalog(sources.load_feeds())
+    fetched = [e for e in entries if e.id == "acme.parser"]
+    assert fetched and fetched[0].version == "3.2.1"  # live (14.3)
+
+
+# --- install flows through feeds (SPEC items 14.2.2, 14.5)
+
+
+def test_install_from_a_local_source_by_id(config, tmp_path, capsys):
+    make_skill(tmp_path, "parser", version="3.2.1")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "parser"}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    from phronesis import state
+    code, out, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    assert "installed parser 3.2.1" in out
+    entries = state.load(state.state_path())
+    assert entries[0]["source"] == "acme" and entries[0]["id"] == "acme.parser"
+
+
+def _run(cli, capsys, *argv):
+    code = cli.main(list(argv))
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def test_install_from_a_git_source(config, tmp_path, capsys):
+    repo = tmp_path / "frobnicate-skill"
+    repo.mkdir()  # the repo root IS the skill dir (SPEC item 14.2.2.3)
+    (repo / "SKILL.md").write_text(
+        SKILL_MD.format(name="frobnicate", version="9.9.9",
+                        description="The frobnicate skill",
+                        category="testing"), encoding="utf-8")
+    identity = ["-c", "user.name=test", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), *identity, "commit", "-q",
+                   "-m", "one"], check=True)
+    subprocess.run(["git", "-C", str(repo), "tag", "v9.9.9"], check=True)
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.frobnicate", "name": "frobnicate",
+         "description": "The frobnicate skill", "category": "testing",
+         "install": {"type": "git", "url": repo.as_uri(), "ref": "v9.9.9"}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "install", "acme.frobnicate", "-f")
+    assert code == 0, err
+    assert "installed frobnicate 9.9.9" in out
+    target = config / "home" / ".vibe" / "skills" / "frobnicate" / "SKILL.md"
+    assert target.is_file()
+
+
+def test_install_from_an_archive_with_sha256(config, tmp_path, capsys):
+    make_skill(tmp_path / "stage", "parser", version="2.0.0")
+    archive = tmp_path / "parser.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(tmp_path / "stage" / "parser" / "SKILL.md", "parser/SKILL.md")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "archive", "url": archive.as_uri(),
+                     "sha256": digest, "subdir": "parser"}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 0, err
+    assert "installed parser 2.0.0" in out
+    assert (config / "home" / ".vibe" / "skills" / "parser"
+            / "SKILL.md").is_file()
+
+
+def test_archive_with_a_bad_sha256_is_refused(config, tmp_path, capsys):
+    make_skill(tmp_path / "stage", "parser", version="2.0.0")
+    archive = tmp_path / "parser.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(tmp_path / "stage" / "parser" / "SKILL.md", "parser/SKILL.md")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "archive", "url": archive.as_uri(),
+                     "sha256": "0" * 64, "subdir": "parser"}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 2
+    assert "sha256 mismatch" in err
+    assert not (config / "home" / ".vibe" / "skills" / "parser").exists()
+
+
+def test_archive_with_an_escaping_member_is_refused(config, tmp_path, capsys):
+    archive = tmp_path / "evil.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("../evil.txt", "broken out")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.evil", "name": "evil",
+         "description": "The evil skill", "category": "testing",
+         "install": {"type": "archive", "url": archive.as_uri(),
+                     "sha256": digest}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.evil", "-f")
+    assert code == 2
+    assert "escapes the extraction root" in err
+    assert not (tmp_path / "evil.txt").exists()
+
+
+def test_fetched_skill_with_a_wrong_name_is_refused(config, tmp_path, capsys):
+    make_skill(tmp_path, "notthename")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "notthename"}},
+    ])
+    register(config, "acme", str(feed))
+
+    from phronesis import cli
+    code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
+    assert code == 2
+    assert "does not match the entry name" in err
+
+
+# --- collisions and --source (SPEC items 14.4, 3.11.2)
+
+
+def test_source_add_registers_and_is_usable(config, tmp_path, capsys):
+    make_skill(tmp_path, "parser")
+    feed = tmp_path / "acme.json"
+    write_feed(feed, "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "parser"}},
+    ])
+
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "source", "add", str(feed))
+    assert code == 0, err
+    assert "added source acme" in out
+    code, out, _ = _run(cli, capsys, "catalog")
+    assert "acme.parser" in out
+
+    code, _, err = _run(cli, capsys, "source", "add", str(feed))
+    assert code == 2
+    assert "source 'acme' is already registered" in err
+
+
+def test_colliding_name_resolves_to_the_first_source(config, tmp_path):
+    make_skill(tmp_path / "a", "parser", version="1.0.0")
+    make_skill(tmp_path / "b", "parser", version="2.0.0")
+    feed_a = tmp_path / "a" / "a.json"
+    feed_b = tmp_path / "b" / "b.json"
+    write_feed(feed_a, "first", [
+        {"id": "first.parser", "name": "parser",
+         "description": "parser one", "category": "testing",
+         "install": {"type": "local", "path": "parser"}}])
+    write_feed(feed_b, "second", [
+        {"id": "second.parser", "name": "parser",
+         "description": "parser two", "category": "testing",
+         "install": {"type": "local", "path": "parser"}}])
+    register(tmp_path, "first", str(feed_a))
+    register(tmp_path, "second", str(feed_b))
+
+    feeds = sources.load_feeds()
+    assert sources.resolve(feeds, "parser").version == "1.0.0"  # 14.4
+    assert sources.resolve(feeds, "second.parser").version == "2.0.0"
+    assert sources.resolve(feeds, "parser",
+                           source="second").version == "2.0.0"

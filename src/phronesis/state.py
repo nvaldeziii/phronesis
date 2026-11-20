@@ -65,6 +65,8 @@ def record(entries: list[dict], skill, harness: str, scope: str, target: pathlib
         "harness": harness,
         "scope": scope,
         "path": str(target),
+        "source": skill.source,  # the feed the skill came from (SPEC 14.5)
+        "id": skill.id,
         "installed": datetime.date.today().isoformat(),
     }
     kept = [e for e in entries if not (e.get("name"), e.get("harness"), e.get("scope"))
