@@ -43,8 +43,8 @@ PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
                  "picks the origin source); uninstall removes it "
                  "again; update refreshes every installed skill or one; "
                  "list shows every installation, tracked or not; "
-                 "edit-source opens the sources file in your editor; "
-                 "add-source adds a source feed (planned, exits 2). "
+                 "`source add` adds a source feed (planned, exits 2); "
+                 "`source edit` opens the sources file in your editor. "
                  "install and update print a draft and ask [Y/n] unless "
                  "-f / --force is passed. phronesis --init registers "
                  "tab completion.")
@@ -57,8 +57,7 @@ USAGE_VERBS = (
     ("uninstall", "remove an installed skill"),
     ("update", "update every installed skill, or one"),
     ("list", "list every installation, tracked or untracked"),
-    ("edit-source", "edit the sources file in your $VISUAL / $EDITOR"),
-    ("add-source", "add a source feed (planned; exits 2)"),
+    ("source", "manage source feeds: add (planned), edit (open $EDITOR)"),
 )
 
 
@@ -128,12 +127,16 @@ def build_parser() -> PhronesisParser:
     update.add_argument("-f", "--force", action="store_true",
                         help="run the plan without the confirmation")
     verbs.add_parser("list", help="list every installation, tracked or not")
-    verbs.add_parser("edit-source",
-                     help="edit the sources file in your $VISUAL / $EDITOR")
-    add_source = verbs.add_parser("add-source",
-                                  help="add a source feed (planned, not implemented)")
-    add_source.add_argument("ref", metavar="<path-or-url>",
+    source = verbs.add_parser("source",
+                              help="manage source feeds (SPEC section 14)")
+    source_subs = source.add_subparsers(dest="source_verb",
+                                        metavar="<sub>")
+    source_add = source_subs.add_parser(
+        "add", help="add a source feed (planned, not implemented)")
+    source_add.add_argument("ref", metavar="<path-or-url>",
                             help="path or URL of a source JSON feed")
+    source_subs.add_parser(
+        "edit", help="edit the sources file in your $VISUAL / $EDITOR")
     harness_action.completer = completions.harness_completer
     return parser
 
@@ -627,11 +630,13 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return update_all(parsed.force, name=parsed.skill)
     if verb == "list":
         return list_installed()
-    if verb == "edit-source":  # SPEC item 14.8: the shipped exception
-        return edit_source_file()
-    if verb == "add-source":  # SPEC section 14, planned
-        raise UsageError("add-source is not implemented yet (SPEC section "
-                         "14); sources are planned")
+    if verb == "source":  # SPEC item 3.1.2
+        if parsed.source_verb == "edit":  # SPEC item 14.8: the shipped piece
+            return edit_source_file()
+        if parsed.source_verb == "add":  # SPEC item 14.6, planned
+            raise UsageError("add is not implemented yet (SPEC section "
+                             "14); sources are planned")
+        raise UsageError("a `source` sub-command is required: add or edit")
     raise UsageError(f"unknown command {verb!r}")
 
 

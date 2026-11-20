@@ -32,8 +32,8 @@ phronesis install <skill>     install globally (~/.vibe/skills; --project for .v
 phronesis uninstall <skill>   remove it again (--project for the project scope)
 phronesis update [skill]      update every installed skill, or just one
 phronesis list                list every installation, tracked or untracked
-phronesis edit-source         open the sources file in your $VISUAL / $EDITOR
-phronesis add-source <ref>    add a source feed (planned; exits 2 for now)
+phronesis source add <ref>    add a source feed (planned; exits 2 for now)
+phronesis source edit         open the sources file in your $VISUAL / $EDITOR
 phronesis --init              register tab completion (bash)
 ```
 

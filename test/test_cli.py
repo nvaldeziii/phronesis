@@ -1,5 +1,6 @@
 """CLI tests: catalog, search, show, install, update, uninstall, list,
-edit-source, init (SPEC sections 3, 6, 7, 13, package-manager grammar)."""
+source add and source edit, init (SPEC sections 3, 6, 7, 13,
+package-manager grammar)."""
 import json
 import shutil
 import sys
@@ -38,7 +39,7 @@ def test_bare_call_prints_the_usage_block(config, capsys):
     assert "Usage: phronesis [options] <verb> [<args>]" in out
     assert "Most used verbs:" in out
     for verb in ("catalog", "search", "show", "install", "uninstall",
-                 "update", "list", "edit-source", "add-source"):
+                 "update", "list", "source"):
         assert f"  {verb} - " in out
     assert "phronesis <verb> --help" in out
     assert "phronesis --init" in out
@@ -64,6 +65,14 @@ def test_unknown_command_exits_two_with_the_verbs(config, capsys):
     code, _, err = run(capsys, "frobnicate")
     assert code == 2
     assert "search" in err and "install" in err
+
+
+def test_flat_source_forms_are_retired(config, capsys):
+    # SPEC item 3.1.2: not aliases, they exit 2 as unknown commands
+    for old in ("edit-source", "add-source"):
+        code, _, err = run(capsys, old, "ignored")
+        assert code == 2, old
+        assert "invalid choice" in err or "unknown" in err
 
 
 def test_old_flag_forms_exit_two(config, capsys):
@@ -614,16 +623,24 @@ def test_list_of_untracked_project_scope(config, capsys, tmp_path,
     assert "fiona" in out and "untracked" in out
 
 
-# --- add-source (SPEC section 14, planned)
+# --- source add / source edit (SPEC items 3.1.2, 14.6, 14.8)
 
 
-def test_add_source_is_not_implemented(config, capsys):
-    code, _, err = run(capsys, "add-source", "https://example.net/feed.json")
+def test_source_add_is_not_implemented(config, capsys):
+    code, _, err = run(capsys, "source", "add",
+                       "https://example.net/feed.json")
     assert code == 2
     assert "not implemented" in err
 
 
-# --- edit-source (SPEC item 14.8)
+def test_source_without_a_sub_verb_exits_two(config, capsys):
+    code, _, err = run(capsys, "source")
+    assert code == 2
+    assert "source" in err
+    assert "add" in err and "edit" in err
+
+
+# --- source edit (SPEC items 3.1.2, 14.8)
 
 
 def sources_path(config):
@@ -633,7 +650,7 @@ def sources_path(config):
 def test_edit_source_creates_the_file_and_opens_the_editor(
         config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", "true")
-    code, out, _ = run(capsys, "edit-source")
+    code, out, _ = run(capsys, "source", "edit")
     assert code == 0
     data = json.loads(sources_path(config).read_text(encoding="utf-8"))
     assert data == {"sources": []}
@@ -642,7 +659,7 @@ def test_edit_source_creates_the_file_and_opens_the_editor(
 
 def test_edit_source_exits_with_the_editors_code(config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", "false")
-    code, _, _ = run(capsys, "edit-source")
+    code, _, _ = run(capsys, "source", "edit")
     assert code == 1
     assert json.loads(sources_path(config).read_text(encoding="utf-8")) == {
         "sources": []}
@@ -651,7 +668,7 @@ def test_edit_source_exits_with_the_editors_code(config, capsys, monkeypatch):
 def test_edit_source_prefers_visual_over_editor(config, capsys, monkeypatch):
     monkeypatch.setenv("VISUAL", "false")
     monkeypatch.setenv("EDITOR", "true")
-    code, _, _ = run(capsys, "edit-source")
+    code, _, _ = run(capsys, "source", "edit")
     assert code == 1  # VISUAL (`false`) ran, not EDITOR (`true`)
 
 
@@ -661,7 +678,7 @@ def test_edit_source_keeps_an_existing_file(config, capsys, monkeypatch):
         '{"sources": [{"name": "mine", "ref": "/tmp/mine.json"}]}',
         encoding="utf-8")
     monkeypatch.setenv("EDITOR", "true")
-    code, out, _ = run(capsys, "edit-source")
+    code, out, _ = run(capsys, "source", "edit")
     assert code == 0
     assert "created" not in out
     assert "mine" in sources_path(config).read_text(encoding="utf-8")
@@ -669,14 +686,14 @@ def test_edit_source_keeps_an_existing_file(config, capsys, monkeypatch):
 
 def test_edit_source_splits_editor_arguments(config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", f"{sys.executable} -c pass")
-    code, _, _ = run(capsys, "edit-source")
+    code, _, _ = run(capsys, "source", "edit")
     assert code == 0  # the editor command with an argument launched fine
 
 
 def test_edit_source_editor_that_cannot_launch_exits_two(
         config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", "/nonexistent/editor-binary")
-    code, _, err = run(capsys, "edit-source")
+    code, _, err = run(capsys, "source", "edit")
     assert code == 2
     assert "/nonexistent/editor-binary" in err
 

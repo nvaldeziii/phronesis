@@ -42,7 +42,8 @@ phronesis install <skill>     install the skill globally
 phronesis uninstall <skill>   remove the skill again
 phronesis update [skill]      update every installed skill, or one
 phronesis list                list every installed skill, tracked or not
-phronesis add-source <ref>    add a source feed (SPEC section 14, planned)
+phronesis source add <ref>    add a source feed (SPEC section 14, planned)
+phronesis source edit         edit the sources file in your editor
 phronesis --init              register tab completion (section 13)
 ```
 
@@ -96,13 +97,20 @@ phronesis/
 ## 3. Command line
 
 - **3.1** The grammar is the package-manager style of winget/apt: a
-  subcommand verb followed by its arguments. Available verbs:
+  subcommand verb followed by its arguments; the `source` verb
+  nests one level deeper (SPEC item 3.1.2). Available verbs:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `edit-source`, `add-source`. A bare `phronesis` with no verb prints
+  `list`, `source`. A bare `phronesis` with no verb prints
   the apt-style usage block and exits 0 (SPEC item 3.10); the
   catalog listing lives in the `catalog` verb (SPEC item 3.1.1).
   Any other first word is an unknown command: exit 2 with the
   known verbs on stderr.
+  - **3.1.2** `phronesis source <sub>` manages the source feeds
+    (the winget `winget source ...` grammar): `source add <ref>`
+    (SPEC item 14.6, planned) and `source edit` (SPEC item 14.8,
+    shipped). The flat 0.9.x forms `edit-source` and `add-source`
+    are retired, and like the SPEC item 3.2 flag forms not
+    aliases: they exit 2 as unknown commands.
   - **3.1.1** `phronesis catalog` lists every bundled (builtin)
     skill with the SPEC item 3.3 table; it takes no arguments.
 - **3.2** The old flag forms (`<skill> --install`, `--update`,
@@ -168,7 +176,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `python -m phronesis` works the same.
 - **3.8** Shell completion uses argcomplete and is off when the
   package is not installed (guarded import). The completion
-  candidates are the subcommand verbs, the `--harness` choices,
+  candidates are the subcommand verbs, the `source` sub-verbs
+  (`add`, `edit` - SPEC item 3.1.2), the `--harness` choices,
   and the flags (`--version`, `--init`, `--bashrc`, `--dry-run`,
   `-f` / `--force`, `--project`, `--source`; SPEC item 3.8.2 for
   its values).
@@ -189,7 +198,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `Most used verbs:` followed by one indented line per verb in
   grammar order, each `<verb> - <one-line summary>`:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `edit-source`, `add-source`. The block ends with the
+  `list`, `source`. The block ends with the
   `phronesis <verb> --help` hint and the `phronesis --init` tab
   completion hint. The text is plain (no colors).
   - **3.8.2** The `--source` flag of `install` (SPEC item 3.11.2)
@@ -589,10 +598,10 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 Everything in this section is design intent, recorded before
 implementation on purpose (owner requests 2026-11-20). Until an
 item ships, the behavior it describes does not exist;
-`phronesis add-source <ref>` parses its argument and exits 2 with
-`add-source is not implemented yet`, and `install --source <name>`
+`phronesis source add <ref>` parses its argument and exits 2 with
+`add is not implemented yet`, and `install --source <name>`
 exits 2 the same way (SPEC item 3.11.3). The one shipped exception
-is `edit-source` (SPEC item 14.8). The section was rewritten
+is `source edit` (SPEC item 14.8). The section was rewritten
 2026-11-20 per the owner's standardization request: the bundle is
 no longer a special case - every skill, builtin included, arrives
 through one uniform source-feed pipeline (the winget model, where
@@ -605,11 +614,11 @@ remove).
   `builtin` source, packaged inside the wheel and registered by
   default. A machine whose sources file is missing behaves as if
   it held exactly the default of SPEC item 14.1.1 (the implicit
-  default; `edit-source` materializes it, SPEC item 14.8).
+  default; `source edit` materializes it, SPEC item 14.8).
   Registered sources live in `sources.json` under the phronesis
   config directory (SPEC item 8.1):
   - **14.1.1** Default content, and the created-file shape of
-    `edit-source` once this section ships:
+    `source edit` once this section ships:
     `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
   - **14.1.2** A source `ref` is `builtin://` (reserved: the
     packaged builtin feed), a local path (a feed file or the
@@ -716,19 +725,19 @@ remove).
   from that source's feed on update. An installed skill whose
   source vanished shows `unknown` (SPEC item 6.17) and update
   keeps it as is (SPEC item 7.4).
-- **14.6** `phronesis add-source <path-or-url>` validates that
+- **14.6** `phronesis source add <path-or-url>` validates that
   the referenced feed exists and parses as a feed document
   (14.2) - the builtin feed and `builtin://` are accepted refs -
   downloads nothing but stores the reference, and prints the
-  source name. A `remove-source` counterpart is planned. Removal
+  source name. A `source remove` counterpart is planned. Removal
   of a source never uninstalls the skills that came from it.
 - **14.7** Autotest gains a drift check: the packaged builtin feed
   lists exactly the `skill/` directories of the checkout, with
   matching names, categories, descriptions, and ids
   `builtin.<name>`; a bundled skill without a feed row, or a feed
   row without a skill, fails the gate (SPEC section 9).
-- **14.8** `phronesis edit-source` (shipped 0.9.0; this item was
-  numbered 14.7 before the section was rewritten) opens the
+- **14.8** `phronesis source edit` (shipped 0.9.0 as the flat
+  `edit-source`, retired 0.10.0 per SPEC item 3.1.2) opens the
   sources file in the
   user's editor: `$VISUAL`, else `$EDITOR`, else `vi`; the editor
   command may carry arguments and is split on whitespace, the

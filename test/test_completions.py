@@ -26,6 +26,14 @@ def test_source_argument_keeps_its_completer():
     assert actions and actions[0].completer is completions.source_completer
 
 
+def test_source_sub_verbs_are_choices():
+    # SPEC items 3.1.2, 3.8: argcomplete offers add and edit for source
+    parser = cli.build_parser()
+    source = parser._subparsers._group_actions[0].choices["source"]
+    subs = source._subparsers._group_actions[0].choices
+    assert sorted(subs) == ["add", "edit"]
+
+
 def test_no_skill_argument_carries_a_completer():
     parser = cli.build_parser()
     for verb, args in parser._subparsers._group_actions[0].choices.items():
