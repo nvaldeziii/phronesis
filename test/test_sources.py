@@ -303,3 +303,94 @@ def test_colliding_name_resolves_to_the_first_source(config, tmp_path):
     assert sources.resolve(feeds, "second.parser").version == "2.0.0"
     assert sources.resolve(feeds, "parser",
                            source="second").version == "2.0.0"
+
+
+# --- repo refs and default ref resolution (SPEC items 14.1.2, 14.2.2.3)
+
+
+def make_repo(path: pathlib.Path, version: str, source: str = "acme",
+              name: str = "parser", ref: str | None = None) -> pathlib.Path:
+    """A single-skill git repo plus its phronesis_feed.json, committed."""
+    path.mkdir(parents=True)
+    (path / "SKILL.md").write_text(
+        SKILL_MD.format(name=name, version=version,
+                        description=f"The {name} skill", category="testing"),
+        encoding="utf-8")
+    install = {"type": "git", "url": path.as_uri()}  # points at itself
+    if ref is not None:
+        install["ref"] = ref
+    (path / "phronesis_feed.json").write_text(json.dumps(
+        {"source": source, "skills": [
+            {"id": f"{source}.{name}", "name": name,
+             "description": f"The {name} skill", "category": "testing",
+             "install": install}]}, indent=2), encoding="utf-8")
+    identity = ["-c", "user.name=test", "-c", "user.email=t@example.org"]
+    for command in (["git", "init", "-q", str(path)],
+                    ["git", "-C", str(path), "add", "."],
+                    ["git", "-C", str(path), *identity, "commit", "-q",
+                     "-m", "one"]):
+        subprocess.run(command, check=True)
+    return path
+
+
+def test_git_repo_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
+    # SPEC item 14.1.2: a bare repository ref resolves the
+    # conventional phronesis_feed.json at its root
+    make_repo(tmp_path / "hardening.git", "3.0.0", source="nolivaldez",
+              name="hardening")
+    ref = (tmp_path / "hardening.git").as_uri()
+
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "source", "add", ref)
+    assert code == 0, err
+    assert "added source nolivaldez" in out
+    code, out, _ = _run(cli, capsys, "catalog")
+    assert "nolivaldez.hardening" in out
+    code, out, err = _run(cli, capsys, "install", "nolivaldez.hardening", "-f")
+    assert code == 0, err
+    assert "installed hardening 3.0.0" in out  # no tags: default branch
+
+
+def test_git_install_ref_defaults_to_latest_roller(config, tmp_path, capsys):
+    # SPEC item 14.2.2.3: latest beats stable beats the branch
+    src = tmp_path / "hardening.git"
+    make_repo(src, "1.0.0", source="nolivaldez", name="hardening")
+    subprocess.run(["git", "-C", str(src), "tag", "stable"], check=True)
+    skill = src / "SKILL.md"
+    skill.write_text(SKILL_MD.format(name="hardening", version="9.9.9",
+                                     description="The hardening skill",
+                                     category="testing"), encoding="utf-8")
+    subprocess.run(["git", "-C", str(src), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(src), "-c", "user.name=t",
+                    "-c", "user.email=t@e", "commit", "-q", "-m", "two"],
+                   check=True)
+    subprocess.run(["git", "-C", str(src), "tag", "latest"], check=True)
+    skill.write_text(SKILL_MD.format(name="hardening", version="5.0.0",
+                                     description="The hardening skill",
+                                     category="testing"), encoding="utf-8")
+    subprocess.run(["git", "-C", str(src), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(src), "-c", "user.name=t",
+                    "-c", "user.email=t@e", "commit", "-q", "-m", "three"],
+                   check=True)
+
+    register(config, "nolivaldez", str(src))
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "install", "hardening", "-f")
+    assert code == 0, err
+    assert "installed hardening 9.9.9" in out  # the latest roller tag
+
+
+def test_directory_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
+    make_skill(tmp_path / "share", "parser", version="4.3.2")
+    share = tmp_path / "share"
+    write_feed(share / "phronesis_feed.json", "acme", [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "install": {"type": "local", "path": "."}}])
+
+    from phronesis import cli
+    code, out, err = _run(cli, capsys, "source", "add", str(share))
+    assert code == 0, err
+    assert "added source acme" in out
+    code, out, _ = _run(cli, capsys, "catalog")
+    assert "acme.parser" in out

@@ -92,15 +92,25 @@ people can register. A feed is one JSON file per source
   - `archive` - an https or `file://` URL with a mandatory
     64-hex `sha256`; extraction refuses absolute paths, `..`,
     and symlink escapes
-  - `git` - a repository dedicated to exactly one skill, pinned
-    to a tag or a full commit hash, never a moving branch
+  - `git` - a repository dedicated to exactly one skill, with an
+    optional pinned `ref` (a tag or a full commit hash); without
+    one, phronesis resolves the `latest` tag, else `stable`, else
+    the repository's default branch, fetch-fresh every run
 - The skill at the other end must pass the strict front matter
   contract with a `name` matching the feed entry, or phronesis
   refuses it and writes nothing.
 
-Users add your feed with `phronesis source add <path-or-url>`
-and install with `phronesis install <id>` (or `<name>
---source <source>`).
+Name the feed `phronesis_feed.json` when it sits where a ref
+names no file - at the root of your skill repository or a
+directory. Then a user registers with the bare URL:
+
+```bash
+phronesis source add https://git.example.org/acme/frobnicate-skill.git
+phronesis install acme.frobnicate
+```
+
+A source ref is also allowed to name the feed file directly
+(path or https URL).
 
 ## How it fits together
 

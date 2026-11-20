@@ -24,6 +24,8 @@ from phronesis import registry
 from phronesis import state
 
 BUILTIN_REF = "builtin://"
+PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
+ROLLER_TAGS = ("latest", "stable")      # default ref order (14.2.2.3)
 DEFAULT_SOURCES = [{"name": "builtin", "ref": BUILTIN_REF}]
 SOURCES_NAME = "sources.json"
 INSTALL_TYPES = ("local", "archive", "git")
@@ -110,21 +112,50 @@ def _builtin_feed_path() -> pathlib.Path:
     raise SourcesError("the packaged builtin feed is missing")
 
 
+def _feed_from_directory(directory: pathlib.Path) -> tuple[str, pathlib.Path]:
+    """The conventional phronesis_feed.json at a directory's root (14.1.2)."""
+    feed = directory / PHRONESIS_FEED
+    if not feed.is_file():
+        raise SourcesError(f"{directory} holds no {PHRONESIS_FEED}")
+    return feed.read_text(encoding="utf-8"), directory
+
+
+def _repo_ref_dir(environ: dict[str, str] | None, ref: str) -> pathlib.Path:
+    """A repository ref freshly cloned into the cache (14.1.2, 14.3)."""
+    digest = hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
+    clone = cache_dir(environ) / "git" / digest
+    shutil.rmtree(clone, ignore_errors=True)
+    clone.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        run = subprocess.run(["git", "clone", "--quiet", ref, str(clone)],
+                             capture_output=True, text=True, check=False)
+    except OSError as error:
+        raise SourcesError(f"git cannot launch: {error}") from error
+    if run.returncode != 0:
+        raise SourcesError(f"git clone of {ref!r} failed: {run.stderr.strip()}")
+    return clone
+
+
 def feed_text(ref: str, environ: dict[str, str] | None = None) \
         -> tuple[str, pathlib.Path]:
     """The feed document text for a ref, and its path-resolving base."""
     if ref == BUILTIN_REF:
         path = _builtin_feed_path()
         return path.read_text(encoding="utf-8"), path.parent
+    if ref.endswith(".git"):  # a bare repository ref (14.1.2)
+        clone = _repo_ref_dir(environ, ref)
+        text, base = _feed_from_directory(clone)
+        return text, base
     if ref.startswith("https://"):
         directory = cache_dir(environ)
         directory.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
         target = directory / f"{digest}.json"
         urllib.request.urlretrieve(ref, target)  # noqa: S310 - https only
-        # urlretrieve raises on errors; _e is a truncated-opener shim
         return target.read_text(encoding="utf-8"), target.parent
     path = pathlib.Path(ref).expanduser()
+    if path.is_dir():  # a directory ref resolves the conventional feed
+        return _feed_from_directory(path)
     if not path.is_file():
         raise SourcesError(f"feed {ref!r} does not exist")
     return path.read_text(encoding="utf-8"), path.parent
@@ -165,12 +196,8 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
                            "needs a 64-hex sha256 (SPEC item 14.2.2.2)")
     if kind == "git":
         url = install.get("url")
-        ref = install.get("ref")
         if not isinstance(url, str) or not url:
             return False, f"{source}: git install of {data['name']!r} needs a url"
-        if not isinstance(ref, str) or not ref:
-            return False, (f"{source}: git install of {data['name']!r} needs a "
-                           "tag-or-commit ref (SPEC item 14.2.2.3)")
     return True, ""
 
 
@@ -372,26 +399,43 @@ def _extract_zip_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
         zf.extractall(root)
 
 
+def _git_run(clone_dir: pathlib.Path | None, arguments: list[str],
+              what: str) -> subprocess.CompletedProcess:
+    command = ["git", *(["-C", str(clone_dir)] if clone_dir else []), *arguments]
+    try:
+        run = subprocess.run(command, capture_output=True, text=True,
+                             check=False)
+    except OSError as error:
+        raise SourcesError(f"{what}: git cannot launch: {error}") from error
+    if run.returncode != 0:
+        raise SourcesError(f"{what}: {run.stderr.strip()}")
+    return run
+
+
+def _roller_ref(clone_dir: pathlib.Path) -> str | None:
+    """The repository's newest pin when the entry carries no ref (14.2.2.3)."""
+    for tag in ROLLER_TAGS:
+        run = subprocess.run(["git", "-C", str(clone_dir), "tag", "-l", tag],
+                            capture_output=True, text=True, check=False)
+        if run.stdout.strip() == tag:
+            return tag
+    return None  # stay on the repository's default branch
+
+
 def _fetch_git(entry: Entry) -> pathlib.Path:
-    """Clone an entry's repository and check out its pinned ref (14.2.2.3)."""
+    """Clone an entry's repository and check out its ref (14.2.2.3).
+
+    Without an explicit ref the resolution order is the roller
+    tags (latest, then stable), else the default branch.
+    """
     clone_dir = pathlib.Path(tempfile.mkdtemp(prefix="phronesis-git-")) / "repo"
     try:
-        run = subprocess.run(["git", "clone", "--quiet", entry.install["url"],
-                              str(clone_dir)], capture_output=True,
-                             text=True, check=False)
-        if run.returncode != 0:
-            raise SourcesError(f"{entry.id}: git clone of "
-                               f"{entry.install['url']} failed: "
-                               f"{run.stderr.strip()}")
-        run = subprocess.run(["git", "-C", str(clone_dir), "checkout",
-                              "--quiet", "--detach", entry.install["ref"]],
-                             capture_output=True, text=True, check=False)
-        if run.returncode != 0:
-            raise SourcesError(f"{entry.id}: git ref "
-                               f"{entry.install['ref']!r} not found: "
-                               f"{run.stderr.strip()}")
-    except OSError as error:
-        raise SourcesError(f"{entry.id}: git cannot launch: {error}") from error
+        _git_run(None, ["clone", "--quiet", entry.install["url"], str(clone_dir)],
+                 f"{entry.id}: git clone of {entry.install['url']}")
+        ref = entry.install.get("ref") or _roller_ref(clone_dir)
+        if ref is not None:
+            _git_run(clone_dir, ["checkout", "--quiet", "--detach", ref],
+                     f"{entry.id}: git ref {ref!r}")
     except SourcesError:
         shutil.rmtree(clone_dir.parent, ignore_errors=True)
         raise

@@ -625,15 +625,24 @@ behavior with tests.
   - **14.1.1** Default content, materialized by `source edit`
     when it creates the file (since 0.11.0):
     `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
-  - **14.1.2** A source `ref` is `builtin://` (reserved: the
-    packaged builtin feed), a local path (a feed file or the
-    packaged one), or an `https://` URL. Nothing else is a ref;
-    an unparseable ref is refused at registration and warned
-    about at read time. The packaged builtin feed is
+  - **14.1.2** A source `ref` is one of:
+    `builtin://` (reserved: the packaged builtin feed); an
+    `https` URL of a feed file; a local path of a feed file; a
+    directory path; or an `https://...git` repository URL. A
+    directory and a git URL both resolve the conventional feed
+    document inside - `phronesis_feed.json` at the root: the
+    directory is read in place, the repository is cloned fresh
+    into the `cache/` directory every run (its default branch),
+    so a source can be registered with the bare clone URL and
+    phronesis finds its feed. Nothing else is a ref; an
+    unparseable ref is refused at registration and warned about
+    at read time. The packaged builtin feed is
     `phronesis._skills/builtin.json` (the repository's
     `skill/builtin.json`, shipped in the wheel): its `local`
     paths are the sibling skill directories.
-- **14.2** The standard feed document: one JSON file per source.
+- **14.2** The standard feed document: one JSON file per
+  source, named `phronesis_feed.json` when a source names no
+  file (a bare repository or directory ref, SPEC item 14.1.2).
   No version key exists in a feed (owner decision 2026-11-20): the
   version is read live from the fetched `SKILL.md` at
   install/update time, so it can never go stale - winget's index
@@ -699,10 +708,15 @@ behavior with tests.
       the archive is extracted refusing absolute paths, `..`, and
       symlink escapes; the archive root - or `subdir` when the
       entry gives one - must hold the `SKILL.md`.
-    - **14.2.2.3** `git`: `url` plus `ref`, a tag or a full commit
-      hash, never a moving branch alone; the fetch materializes
-      exactly that pinned tree (saved ref checked out git-way),
-      and the `.git` metadata never installs into a harness.
+    - **14.2.2.3** `git`: `url` plus an optional `ref`, a tag or
+      a full commit hash; an explicit ref materializes exactly
+      that pinned tree (saved ref checked out git-way), and the
+      `.git` metadata never installs into a harness. Without a
+      `ref` the resolution order is: the `latest` tag when the
+      repository has one, else the `stable` tag, else the
+      repository's default branch (`main` or `master`) - the
+      owner's roller-tag convention, fetch-fresh per run
+      (owner request 2026-11-20).
   - **14.2.3** Whatever the type, the fetched skill must pass the
     strict front matter contract (SPEC items 4.2, 4.3) before
     anything is installed, and its `name` must equal the entry's
@@ -737,7 +751,9 @@ behavior with tests.
   keeps it as is (SPEC item 7.4).
 - **14.6** `phronesis source add <path-or-url>` validates that
   the referenced feed exists and parses at the feed level
-  (14.2) - `builtin://` is an accepted ref - downloads nothing
+  (14.2) - a bare repository URL, a directory, a feed file path,
+  an https feed URL, and `builtin://` are all accepted refs -
+  downloads nothing
   but stores the reference, and prints the source name. The
   feed's own `source` key names the registered row; a name
   that is already registered exits 2 with

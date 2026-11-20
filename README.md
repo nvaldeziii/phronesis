@@ -104,8 +104,9 @@ phronesis/
 The `linux-server-hardening` skill moved to its own repository and is
 served through the [nolivaldez source
 feed](https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening)
-since phronesis 0.13.0: register it with
-`phronesis source add https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening/raw/main/feed.json`
+since phronesis 0.13.0: register the bare clone URL - phronesis finds
+its `phronesis_feed.json` itself - with
+`phronesis source add https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git`
 and install with `phronesis install nolivaldez.linux-server-hardening`.
 
 ## Checks
