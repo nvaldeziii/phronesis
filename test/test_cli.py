@@ -9,6 +9,7 @@ from phronesis import cli
 from phronesis import harnesses
 from phronesis import registry
 from phronesis import state
+from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 
 
 @pytest.fixture
@@ -154,13 +155,59 @@ def test_install_prompt_eof_aborts(config, capsys, monkeypatch):
     assert state.load(state.state_path()) == []
 
 
-def test_install_draft_marks_an_existing_install(config, capsys, monkeypatch):
+def test_install_same_version_is_up_to_date(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input",
+                        lambda prompt: (_ for _ in ()).throw(
+                            AssertionError("up to date must not prompt")))
     run(capsys, "python-tdd", "--install", "-f")
-    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    code, out, err = run(capsys, "python-tdd", "--install")
+    assert code == 0
+    assert "python-tdd 1.2.0 is already up to date (vibe, global)" in out
+    assert "nothing to install" in out
+    assert state.load(state.state_path())[0]["path"].endswith(
+        "python-tdd/SKILL.md")
+
+
+def test_install_older_version_shows_the_update_path(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    run(capsys, "python-tdd", "--install", "-f")
+    target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+              / "SKILL.md")
+    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+                      encoding="utf-8")
     code, out, _ = run(capsys, "python-tdd", "--install")
     assert code == 0
-    assert "(installed: 1.2.0)" in out
-    assert "aborted" in out
+    assert "would update python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
+    assert "(installed:" not in out
+    assert "updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
+    assert target.read_text(encoding="utf-8") == body
+    assert state.load(state.state_path())[0]["version"] == "1.2.0"
+
+
+def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    run(capsys, "python-tdd", "--install", "-f")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+                / "MEMORIES.md")
+    memories.write_text("precious\n", encoding="utf-8")
+    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    target = memories.parent / "SKILL.md"
+    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+                      encoding="utf-8")
+    run(capsys, "python-tdd", "--install")
+    assert memories.read_text(encoding="utf-8") == "precious\n"
+
+
+def test_all_install_skips_up_to_date_skills(config, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    run(capsys, "python-tdd", "--install", "-f")
+    code, out, err = run(capsys, "all", "--install")
+    assert code == 0
+    assert "python-tdd 1.2.0 is already up to date (vibe, global)" in out
+    assert "(installed:" not in out
+    assert "proceed with 5 install(s)? [Y/n]" in err
+    assert len(state.load(state.state_path())) == len(registry.SKILLS)
 
 
 def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
@@ -172,6 +219,47 @@ def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
     assert code == 0
     assert "would install python-tdd" in out
     assert "installed python-tdd 1.2.0" in out
+
+
+# --- draft colors (SPEC item 6.14)
+
+
+def test_install_draft_is_plain_without_color(config, capsys, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    code, out, _ = run(capsys, "python-tdd", "--install")
+    assert code == 0
+    assert "\x1b[" not in out
+    assert "would install python-tdd 1.2.0 (vibe, global)" in out
+
+
+def test_install_draft_colorizes_name_and_version(
+        config, capsys, monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    code, out, _ = run(capsys, "python-tdd", "--install")
+    assert code == 0
+    assert f"{NAME_COLOR}python-tdd" in out
+    assert f"{VERSION_COLOR}1.2.0" in out
+
+
+def test_update_path_draft_colorizes_the_installed_version(
+        config, capsys, monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    run(capsys, "python-tdd", "--install", "-f")
+    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+              / "SKILL.md")
+    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+                      encoding="utf-8")
+    code, out, _ = run(capsys, "python-tdd", "--install")
+    assert code == 0
+    assert f"{CATEGORY_COLOR}1.0.0" in out
+    assert f"{VERSION_COLOR}1.2.0" in out
+    assert "updated python-tdd 1.0.0 -> 1.2.0" in out
 
 
 def test_short_force_flag_matches_long(config, capsys):

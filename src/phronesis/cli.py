@@ -22,7 +22,8 @@ from phronesis import harnesses
 from phronesis import registry
 from phronesis import state
 from phronesis import version
-from phronesis.formatting import format_list
+from phronesis.formatting import (CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR,
+                                  colorize, format_list)
 
 USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] [--init] "
          "[--bashrc <path>] [--dry-run] [--harness <name>] "
@@ -135,35 +136,53 @@ def installed_version(skill_md: pathlib.Path) -> str:
 
 def install_skills(skills, harness: harnesses.Harness, scope: str,
                    force: bool, ask=None) -> int:
-    """Draft, confirm, then install the skills (SPEC section 6)."""
+    """Draft, confirm, then install or update the skills (SPEC section 6)."""
     if ask is None:
         ask = input
     if scope == "global":
         root = harness.global_dir()
     else:
         root = harness.project_dir(pathlib.Path.cwd())
-    plans = []
+    rows = []  # (kind, line, skill, existing): kind install / update / uptodate
     for skill in sorted(skills, key=lambda item: item.name):
         skill_md = root / skill.name / "SKILL.md"
-        existing = installed_version(skill_md) if skill_md.is_file() else None
-        plans.append((skill, root, existing))
-    for skill, _root, existing in plans:
-        line = (f"would install {skill.name} {skill.version} "
-                f"({harness.name}, {scope}) -> "
-                f"{root / skill.name / 'SKILL.md'}")
-        if existing is not None:
-            line += f" (installed: {existing})"
+        where = f"({harness.name}, {scope}) -> {skill_md}"
+        name = colorize(skill.name, NAME_COLOR)
+        version = colorize(skill.version, VERSION_COLOR)
+        if not skill_md.is_file():
+            rows.append(("install", f"would install {name} {version} {where}",
+                         skill, None))
+            continue
+        existing = installed_version(skill_md)
+        if existing == skill.version:  # SPEC items 6.2, 6.13
+            rows.append(("uptodate",
+                         f"{name} {version} is already up to date "
+                         f"({harness.name}, {scope})", skill, existing))
+            continue
+        installed_colored = colorize(existing, CATEGORY_COLOR)
+        rows.append(("update",
+                     f"would update {name} {installed_colored} -> "
+                     f"{version} {where}", skill, existing))
+    for _kind, line, _skill, _existing in rows:
         print(line)
-    if not confirm("install", len(plans), force, ask):
+    actions = [row for row in rows if row[0] != "uptodate"]
+    if not actions:  # SPEC item 6.13
+        print("nothing to install")
+        return 0
+    if not confirm("install", len(actions), force, ask):
         print("aborted")
         return 0
     path = state.state_path()
     entries = state.load(path)
-    for skill, _root, _existing in plans:
+    for kind, _line, skill, existing in actions:
         skill_md = copy_skill(skill, root)
         entries = state.record(entries, skill, harness.name, scope, skill_md)
-        print(f"installed {skill.name} {skill.version} "
-              f"({harness.name}, {scope}) -> {skill_md}")
+        if kind == "update":  # SPEC item 6.4, the 7.2 line shape
+            print(f"updated {skill.name} {existing} -> {skill.version} "
+                  f"({harness.name}, {scope})")
+        else:
+            print(f"installed {skill.name} {skill.version} "
+                  f"({harness.name}, {scope}) -> {skill_md}")
     state.save(entries, path)
     return 0
 
@@ -296,11 +315,14 @@ def update_all(force: bool, ask=None) -> int:
         print("nothing to update")
         return 0
     for entry, skill, _root in updates:
+        name = colorize(skill.name, NAME_COLOR)
+        old = colorize(entry["version"], CATEGORY_COLOR)
+        new = colorize(skill.version, VERSION_COLOR)
         if pathlib.Path(entry["path"]).is_file():
-            print(f"would update {skill.name} {entry['version']} -> "
-                  f"{skill.version} ({entry['harness']}, {entry['scope']})")
+            print(f"would update {name} {old} -> {new} "
+                  f"({entry['harness']}, {entry['scope']})")
         else:
-            print(f"would reinstall {skill.name} {skill.version} "
+            print(f"would reinstall {name} {new} "
                   f"({entry['harness']}, {entry['scope']})")
     if not confirm("update", len(updates), force, ask):
         print("aborted")

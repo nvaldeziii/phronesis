@@ -35,6 +35,13 @@ def wrap_width() -> int:
     return max(MIN_WRAP_WIDTH, shutil.get_terminal_size().columns or FALLBACK_WRAP_WIDTH)
 
 
+def colorize(text: str, color: str) -> str:
+    """One colored string when enabled; plain text otherwise (SPEC item 6.14)."""
+    if color and colors_enabled():
+        return f"{color}{text}{RESET}"
+    return text
+
+
 def cell(text: str, width: int, color: str = "") -> str:
     """One left-aligned table cell, colored when enabled (SPEC items 3.3.2, 3.3.5)."""
     padded = f"{text:<{width}}"

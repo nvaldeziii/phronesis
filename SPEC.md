@@ -222,21 +222,32 @@ python-tdd   1.2.0    development
   directories are created. The word may name a skill (SPEC item 3.1),
   a category, or `all` (SPEC item 6.10).
 - **6.2** Every install drafts its plan before writing anything. One
-  line to stdout per selected skill:
-  `would install <name> <version> (<harness>, <scope>) -> <path>`,
-  with the suffix `(installed: <version>)` appended when the target
-  `SKILL.md` already exists. Then the CLI asks once on stderr and
-  reads the answer from stdin: `proceed with <N> install(s)? [Y/n]`
+  line to stdout per selected skill, in name order:
+  `would install <name> <version> (<harness>, <scope>) -> <path>`
+  when the target `SKILL.md` does not exist;
+  `would update <name> <installed> -> <version> (<harness>, <scope>)
+  -> <path>` when it exists at a different version (the update
+  path, detected instead of a blind overwrite); and
+  `<name> <version> is already up to date (<harness>, <scope>)`
+  when it exists at the bundled version - those skills are left
+  untouched, do not count toward `<N>`, and are never asked about.
+  Then the CLI asks once on stderr and reads the answer from stdin:
+  `proceed with <N> install(s)? [Y/n]`
   - **6.2.1** `y`, `Y`, `yes`, or an empty answer (the default)
     runs the whole plan.
   - **6.2.2** Any other answer, or end of stdin, prints `aborted`
     and exits 0: no target, no state entry, nothing written.
-  - **6.2.3** `--force` (or `-f`) skips the prompt and runs the plan;
-    the draft is still printed.
+  - **6.2.3** `--force` (or `-f`) skips the prompt and runs the
+    plan; the draft is still printed. What the draft classifies as
+    up to date stays untouched even with `--force` (SPEC item 6.8
+    protects `MEMORIES.md` on the update path the same way).
 - **6.3** After every confirmed install or overwrite the state file
   records the entry (section 8).
-- **6.4** Success prints one line to stdout:
-  `installed python-tdd 1.2.0 (vibe, global) -> /home/me/.vibe/skills/python-tdd/SKILL.md`.
+- **6.4** Success prints one line to stdout per planned skill: for a
+  new plan
+  `installed python-tdd 1.2.0 (vibe, global) -> /home/me/.vibe/skills/python-tdd/SKILL.md`,
+  for the update path the SPEC item 7.2 line
+  `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`.
 - **6.5** A skill that is not bundled exits 2 with close matches
   (SPEC item 3.5).
 - **6.6** `phronesis <skill> --uninstall` removes the harness
@@ -268,6 +279,20 @@ python-tdd   1.2.0    development
   cannot happen behind one word.
 - **6.12** `phronesis <category>` alone still only filters the list;
   it never installs without `--install` or `--project`.
+- **6.13** When every selected skill is already up to date, the run
+  prints the SPEC item 6.2 up-to-date lines, then `nothing to
+  install`, and exits 0 without prompting (install-side mirror of
+  SPEC item 7.8).
+- **6.14** Draft lines are colored when colors are enabled, with the
+  SPEC item 3.3.5 enabling rules (a non-empty `NO_COLOR` wins over
+  `FORCE_COLOR`; off for a non-terminal stdout): the skill name
+  green (`ESC[32m`), the proposed version yellow (`ESC[33m`), the
+  already installed version bright blue (`ESC[94m`) for emphasis.
+  Off means plain text. The `installed`/`updated` success lines
+  (SPEC items 6.4, 7.2) stay plain.
+- **6.15** The `--update` draft lines (SPEC item 7.1) are colored by
+  the same rule: name green, recorded version bright blue,
+  bundled version yellow.
 
 ## 7. Update
 

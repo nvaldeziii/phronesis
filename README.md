@@ -30,9 +30,12 @@ phronesis --update                           update every installed skill
 phronesis --init                            register tab completion (bash)
 ```
 
-- `--install` and `--update` print a draft of what would happen, then
-  one `proceed? [Y/n]` question (the default is yes); `-f` / `--force`
-  skips the confirmation and the draft runs as planned.
+- `--install` and `--update` print a colored draft of what would happen
+  (skill names green, proposed versions yellow, the already installed
+  version bright blue), then one `proceed? [Y/n]` question (the default
+  is yes); `-f` / `--force` skips the confirmation and the draft runs as
+  planned. An installed skill shows as `would update <old> -> <new>`,
+  or as `already up to date` and is left untouched.
 - Installations are recorded in a per-machine state file
   (`~/.config/phronesis/installed.json`), which powers `--update`.
 - Shell completion via argcomplete; `phronesis --init` registers the
