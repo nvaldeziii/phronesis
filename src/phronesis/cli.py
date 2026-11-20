@@ -547,14 +547,14 @@ def sources_path() -> pathlib.Path:
 
 
 def editor_command(path: pathlib.Path) -> list[str]:
-    """The editor plus the file path: $VISUAL, $EDITOR, else vi (SPEC item 14.7)."""
+    """The editor plus the file path: $VISUAL, $EDITOR, else vi (SPEC item 14.8)."""
     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") \
         or FALLBACK_EDITOR
     return [*shlex.split(editor), str(path)]
 
 
 def edit_source_file() -> int:
-    """Create the sources file when missing, then open it (SPEC item 14.7)."""
+    """Create the sources file when missing, then open it (SPEC item 14.8)."""
     path = sources_path()
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -565,7 +565,7 @@ def edit_source_file() -> int:
     command = editor_command(path)
     try:
         completed = subprocess.run(command, check=False)
-    except OSError as error:  # an editor that cannot launch exits 2 (14.7)
+    except OSError as error:  # an editor that cannot launch exits 2 (14.8)
         raise UsageError(f"editor {command[0]!r} cannot launch: {error}") \
             from error
     return completed.returncode
@@ -627,7 +627,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return update_all(parsed.force, name=parsed.skill)
     if verb == "list":
         return list_installed()
-    if verb == "edit-source":  # SPEC item 14.7: the shipped exception
+    if verb == "edit-source":  # SPEC item 14.8: the shipped exception
         return edit_source_file()
     if verb == "add-source":  # SPEC section 14, planned
         raise UsageError("add-source is not implemented yet (SPEC section "

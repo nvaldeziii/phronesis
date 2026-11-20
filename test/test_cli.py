@@ -623,7 +623,7 @@ def test_add_source_is_not_implemented(config, capsys):
     assert "not implemented" in err
 
 
-# --- edit-source (SPEC item 14.7)
+# --- edit-source (SPEC item 14.8)
 
 
 def sources_path(config):

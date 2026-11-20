@@ -587,83 +587,159 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 ## 14. Sources (planned - not implemented)
 
 Everything in this section is design intent, recorded before
-implementation on purpose (owner request 2026-11-20). Until an
+implementation on purpose (owner requests 2026-11-20). Until an
 item ships, the behavior it describes does not exist;
 `phronesis add-source <ref>` parses its argument and exits 2 with
-`add-source is not implemented yet` instead of doing anything.
-The one exception is `edit-source` (SPEC item 14.7), which
-shipped so users can lay out their sources by hand; the same
-exception applies to `install --source <name>` (SPEC item
-3.11.3).
+`add-source is not implemented yet`, and `install --source <name>`
+exits 2 the same way (SPEC item 3.11.3). The one shipped exception
+is `edit-source` (SPEC item 14.8). The section was rewritten
+2026-11-20 per the owner's standardization request: the bundle is
+no longer a special case - every skill, builtin included, arrives
+through one uniform source-feed pipeline (the winget model, where
+the community repository is itself just a source the client can
+remove).
 
-- **14.1** Beyond the wheel's bundled skills (`builtin`, SPEC item
-  6.17), phronesis will install skills from source feeds: JSON
-  documents describing installable skills. The bundled feed is
-  named `phronesis`; users add their own with
-  `phronesis add-source <path-or-url>` (planned) or by editing the
-  sources file by hand (SPEC item 14.7). Registered sources live
-  in `sources.json` under the phronesis config directory (SPEC
-  item 8.1): `{"sources": [{"name": "...", "ref": "<path-or-url>"}]}`.
-  Until section 14 ships, the file is only read by its editor -
-  search, install, and update ignore it.
-- **14.2** A feed document is a JSON object:
+- **14.1** One pipeline: every skill comes from a source feed.
+  phronesis never reads the packaged `phronesis._skills` tree
+  directly; it reads feeds, and the bundle is a feed - the
+  `builtin` source, packaged inside the wheel and registered by
+  default. A machine whose sources file is missing behaves as if
+  it held exactly the default of SPEC item 14.1.1 (the implicit
+  default; `edit-source` materializes it, SPEC item 14.8).
+  Registered sources live in `sources.json` under the phronesis
+  config directory (SPEC item 8.1):
+  - **14.1.1** Default content, and the created-file shape of
+    `edit-source` once this section ships:
+    `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
+  - **14.1.2** A source `ref` is `builtin://` (reserved: the
+    packaged builtin feed), a local path (a feed file or the
+    packaged one), or an `https://` URL. Nothing else is a ref;
+    an unparseable ref is refused at registration and warned
+    about at read time.
+- **14.2** The standard feed document: one JSON file per source.
+  No version key exists in a feed (owner decision 2026-11-20): the
+  version is read live from the fetched `SKILL.md` at
+  install/update time, so it can never go stale - winget's index
+  instead carries `PackageVersion` per manifest version, at the
+  cost of a full publisher workflow per release.
 
   ```json
   {
-    "source": "phronesis",
+    "source": "builtin",
     "skills": [
       {
-        "name": "example",
-        "version": "1.0.0",
+        "id": "builtin.python-tdd",
+        "name": "python-tdd",
         "description": "One line, shown in the catalog table",
-        "category": "documentation",
+        "category": "development",
+        "install": {"type": "local", "path": "_skills/python-tdd"}
+      },
+      {
+        "id": "acme.parser",
+        "name": "parser",
+        "description": "Parse logs into structured events",
+        "category": "development",
         "install": {"type": "archive",
-                     "url": "https://host/example-1.0.0.zip"}
+                    "url": "https://acme.example/parser-1.0.0.zip",
+                    "sha256": "<64 lowercase hex>",
+                    "subdir": "parser"}
+      },
+      {
+        "id": "acme.frobnicate",
+        "name": "frobnicate",
+        "description": "Frobnicate a widget",
+        "category": "productivity",
+        "install": {"type": "git",
+                    "url": "https://git.acme.example/frobnicate.git",
+                    "ref": "v1.0.0"}
       }
     ]
   }
   ```
 
-  - **14.2.1** Front matter keys mirror the bundled contract of
-    SPEC item 4.2 (name, version, description, category), with the
-    same validation (`x.y.z`, kebab categories).
-  - **14.2.2** `install.type` is one of `builtin`
-    (references the wheel's own skills), `archive`
-    (a `.zip` or `.tar` fetched and extracted - the archive root
-    must contain `SKILL.md`; extraction refuses absolute paths,
-    `..`, and symlink escapes), or `git`
-    (a repository dedicated to exactly one skill; the clone is
-    pinned by a tag or commit hash in the feed, never a moving
-    branch alone).
-- **14.3** Every `search`, `install`, and `update` run reads the
-  registered sources first - a URL source is downloaded to a
-  cache directory under the config home, re-fetched per run
-  (caching headers respected when present). A source that cannot
-  be read or does not parse produces a stderr warning and is
-  skipped for that run; the exit code stays 0 unless the builtin
-  feed itself is broken (exit 2).
-- **14.4** Name collisions across sources are resolved by order:
-  `builtin` wins over every external source; otherwise earlier
-  registered sources win over later ones. The source column of a
-  collision shows the winning source.
-- **14.5** A skill installed from an external source records its
-  source in the state entry (a new `source` key, SPEC item 8.2)
-  and shows it in the SPEC item 6.17 source column; `update`
-  refreshes it from its origin feed. Installed-from-external
-  skills keep the SPEC item 6.8 `MEMORIES.md` add-only protection.
-- **14.6** `phronesis add-source <path-or-url>` validates that the
-  referenced document exists, downloads nothing but stores the
-  reference, and prints the source name. A `remove-source`
-  counterpart is planned. Removal of a source never uninstalls
-  the skills that came from it; they become `unknown` (SPEC item
-  6.17) and `update` keeps them as is (SPEC item 7.4).
-- **14.7** `phronesis edit-source` (the apt `edit-sources` /
-  winget pattern) opens the sources file in the user's editor:
-  `$VISUAL`, else `$EDITOR`, else `vi`; the editor command may
-  carry arguments and is split on whitespace, the file path
-  appended. The run creates `sources.json` with
-  `{"sources": []}` when it does not exist (with a one-line hint
-  on the expected shape), then launches the editor and exits with
+  - **14.2.1** Entry keys: `id` required and unique, the SPEC item
+    3.3.3 `<group>.<name>` namespace (the group is NOT the source;
+    a feed named `acme` may ship `mozilla.firefox`); `name`,
+    `description`, `category` required, the same contract as the
+    front matter of SPEC items 4.2 and 4.3 (`name` equals the
+    fetched skill's directory and `SKILL.md` name, `category` is
+    a kebab label). A `version` key MUST NOT appear: an entry that
+    carries one is skipped for the run with a stderr warning - the
+    live `SKILL.md` is the only version source. Unknown keys are
+    ignored, so feeds may grow.
+  - **14.2.2** `install.type` is one of `local`, `archive`, or
+    `git`:
+    - **14.2.2.1** `local`: `path` names one skill directory
+      holding `SKILL.md`. Relative paths resolve against the feed
+      file's own directory - that is how the packaged builtin feed
+      reaches `phronesis/_skills/`, and how a USB stick or an
+      unpublished checkout works offline. The 0.8-era `builtin`
+      install type is gone: the bundle is a `local` feed.
+    - **14.2.2.2** `archive`: `url` is `https://`, `sha256` is
+      required (the winget `InstallerSha256` pattern: verified
+      after the download, a mismatch aborts with nothing written),
+      the archive is extracted refusing absolute paths, `..`, and
+      symlink escapes; the archive root - or `subdir` when the
+      entry gives one - must hold the `SKILL.md`.
+    - **14.2.2.3** `git`: `url` plus `ref`, a tag or a full commit
+      hash, never a moving branch alone; the fetch materializes
+      exactly that pinned tree (saved ref checked out git-way).
+  - **14.2.3** Whatever the type, the fetched skill must pass the
+    strict front matter contract (SPEC items 4.2, 4.3) before
+    anything is installed, and its `name` must equal the entry's
+    `name` and the entry id's name part. A skill that fails is
+    refused - phronesis never installs a skill it cannot fully
+    understand. The `MEMORIES.md` add-only rule (SPEC item 6.8)
+    applies to every install type.
+- **14.3** Every `search`, `install`, `show`, and `update` run
+  loads `sources.json` first (defaulting to SPEC item 14.1.1 when
+  missing) and reads every registered feed - a URL feed is
+  downloaded to a cache directory under the config home,
+  re-fetched per run; a path feed is read from disk; `builtin://`
+  resolves to the packaged feed. A source that cannot be read or
+  does not parse produces a stderr warning and is skipped for that
+  run; the exit code stays 0 unless no source survives (exit 2).
+  Tables show one row per entry: entries from `local` feeds show
+  the live version read from their `SKILL.md` (a local read is
+  cheap), entries from `archive` and `git` feeds show `-` in the
+  version cell until installed - the price of version-free feeds
+  (winget indexes the version instead).
+- **14.4** Name collisions across sources resolve by registration
+  order: the builtin source wins over every external source;
+  otherwise earlier registered sources win over later ones. A
+  collision shows the winning source in the source column; an
+  install can disambiguate with `--source` (SPEC item 3.11.2) or
+  by its unique id.
+- **14.5** A skill installed from a source records `source` and
+  `id` in its state entry (SPEC item 8.2 gains both keys); the
+  list table and `update` use the recorded source, and re-fetch
+  from that source's feed on update. An installed skill whose
+  source vanished shows `unknown` (SPEC item 6.17) and update
+  keeps it as is (SPEC item 7.4).
+- **14.6** `phronesis add-source <path-or-url>` validates that
+  the referenced feed exists and parses as a feed document
+  (14.2) - the builtin feed and `builtin://` are accepted refs -
+  downloads nothing but stores the reference, and prints the
+  source name. A `remove-source` counterpart is planned. Removal
+  of a source never uninstalls the skills that came from it.
+- **14.7** Autotest gains a drift check: the packaged builtin feed
+  lists exactly the `skill/` directories of the checkout, with
+  matching names, categories, descriptions, and ids
+  `builtin.<name>`; a bundled skill without a feed row, or a feed
+  row without a skill, fails the gate (SPEC section 9).
+- **14.8** `phronesis edit-source` (shipped 0.9.0; this item was
+  numbered 14.7 before the section was rewritten) opens the
+  sources file in the
+  user's editor: `$VISUAL`, else `$EDITOR`, else `vi`; the editor
+  command may carry arguments and is split on whitespace, the
+  file path appended. The run creates `sources.json` when it does
+  not exist (0.9.x creates it with `{"sources": []}` and a hint;
+  once section 14 ships, creation materializes the SPEC item
+  14.1.1 default instead), then launches the editor and exits with
   the editor's exit code; an editor that cannot launch exits 2.
-  The file is plain JSON: whatever the user writes stays; the
-  reading machinery arrives with the rest of section 14.
+- **14.9** Trust posture: a skill is an instruction package for an
+  agent with the user's powers - a source feed is only as
+  trustworthy as its publisher (winget warns the same about its
+  sources). `sha256` pins downloads, `ref` pins git trees, and
+  phronesis itself never executes anything from a feed; the user
+  still decides which sources to register.
