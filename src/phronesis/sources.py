@@ -100,7 +100,14 @@ def cache_dir(environ: dict[str, str] | None = None) -> pathlib.Path:
 
 def _builtin_feed_path() -> pathlib.Path:
     """The packaged builtin feed, from the checkout when unpackaged."""
-    return pathlib.Path(registry.skills_root()) / "builtin.json"
+    root = registry.skills_root()
+    try:
+        return pathlib.Path(root) / "builtin.json"
+    except TypeError:  # an installed split package is a MultiplexedPath
+        for entry in root.iterdir():
+            if entry.name == "builtin.json":
+                return pathlib.Path(entry)
+    raise SourcesError("the packaged builtin feed is missing")
 
 
 def feed_text(ref: str, environ: dict[str, str] | None = None) \
