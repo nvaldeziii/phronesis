@@ -569,15 +569,18 @@ def editor_command(path: pathlib.Path) -> list[str]:
 
 
 def edit_source_file() -> int:
-    """Create the sources file when missing, then open it (SPEC item 14.8)."""
+    """Create or bootstrap the sources file, then open it (SPEC item 14.8)."""
     path = sources.sources_path()
-    if not path.is_file():
+    if not path.is_file() or sources.registered() == sources.DEFAULT_SOURCES \
+            and not path.read_text(encoding="utf-8").strip().endswith("builtin}"):
+        # a missing file, or the 0.9.x "{"sources": []}" placeholder:
+        # both materialize the default (SPEC items 14.1, 14.8)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"sources": sources.DEFAULT_SOURCES},
                                    indent=2) + "\n",
                         encoding="utf-8")
-        print(f"created {path} with the default builtin source; a source row:")
-        print(SOURCES_SHAPE)
+        print(f"bootstrapped {path} with the default builtin source;")
+        print(f"a source row: {SOURCES_SHAPE}")
     command = editor_command(path)
     try:
         completed = subprocess.run(command, check=False)

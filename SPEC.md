@@ -749,6 +749,7 @@ behavior with tests.
   file path appended. The run creates `sources.json` when it does
   not exist (materializing the SPEC item 14.1.1 default since
   0.11.0; 0.9.x and 0.10.x created `{"sources": []}` instead),
+  or replaces such an old empty placeholder with the default,
   then launches the editor and exits with
   the editor's exit code; an editor that cannot launch exits 2.
 - **14.9** Trust posture: a skill is an instruction package for an

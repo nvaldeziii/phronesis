@@ -645,6 +645,19 @@ def sources_path(config):
     return config / "phronesis" / "sources.json"
 
 
+def test_edit_source_bootstraps_a_placeholder_to_the_default(
+        config, capsys, monkeypatch):
+    path = sources_path(config)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"sources": []}), encoding="utf-8")
+    monkeypatch.setenv("EDITOR", "true")
+    code, out, _ = run(capsys, "source", "edit")
+    assert code == 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data == {"sources": [{"name": "builtin", "ref": "builtin://"}]}
+    assert "bootstrapped" in out
+
+
 def test_edit_source_creates_the_file_and_opens_the_editor(
         config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", "true")
@@ -652,7 +665,7 @@ def test_edit_source_creates_the_file_and_opens_the_editor(
     assert code == 0
     data = json.loads(sources_path(config).read_text(encoding="utf-8"))
     assert data == {"sources": [{"name": "builtin", "ref": "builtin://"}]}
-    assert "created" in out and str(sources_path(config)) in out
+    assert "bootstrapped" in out and str(sources_path(config)) in out
 
 
 def test_edit_source_exits_with_the_editors_code(config, capsys, monkeypatch):
@@ -678,7 +691,7 @@ def test_edit_source_keeps_an_existing_file(config, capsys, monkeypatch):
     monkeypatch.setenv("EDITOR", "true")
     code, out, _ = run(capsys, "source", "edit")
     assert code == 0
-    assert "created" not in out
+    assert "bootstrapped" not in out
     assert "mine" in sources_path(config).read_text(encoding="utf-8")
 
 
