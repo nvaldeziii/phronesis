@@ -35,11 +35,9 @@ behavior changes, then change the code and the tests to match.
 ```text
 phronesis                                    list every skill
 phronesis <category>                         filter the list
-phronesis all                                same as the bare call: every skill
 phronesis <skill>                            show one skill and an install hint
 phronesis <skill> --install [--harness <name>]   install globally
 phronesis <skill> --project [--harness <name>]   install in the project only
-phronesis <category>|all --install           install a category or everything
 phronesis --update                           update every installed skill
 phronesis --init                             register tab completion (section 13)
 ```
@@ -97,32 +95,27 @@ phronesis/
 | --- | --- | --- |
 | `phronesis` | Version line, then every skill (SPEC items 3.3.1 to 3.3.5) | 0 |
 | `phronesis -l`, `phronesis --list` | Same as the bare call | 0 |
-| `phronesis all` | Same as the bare call: every skill | 0 |
 | `phronesis <category>` | Version line, then the skills in that category | 0 |
 | `phronesis <skill>` | The one-row table for that skill plus an install hint | 0 |
 | `phronesis <skill> --install [-f] [--harness <name>]` | Draft, confirm, install globally (section 6) | 0, or 2 on error |
 | `phronesis <skill> --project [-f] [--harness <name>]` | Draft, confirm, install in the project only (section 6) | 0, or 2 on error |
-| `phronesis <category> --install [-f] [--project] [--harness <name>]` | Draft, confirm, install every skill in the category (SPEC item 6.10) | 0, or 2 on error |
-| `phronesis all --install [-f] [--project] [--harness <name>]` | Draft, confirm, install every bundled skill (SPEC item 6.10) | 0, or 2 on error |
 | `phronesis <skill> --uninstall [--project] [--harness <name>]` | Remove the skill and its state entry (SPEC items 6.6 to 6.7) | 0, or 2 on error |
 | `phronesis --update [-f]` | Draft, confirm, update every installed skill (section 7) | 0, or 2 on error |
 | `phronesis --init [--bashrc <path>] [--dry-run]` | Register the tab-completion hook (section 13) | 0, or 3 when the register script is missing |
 | `phronesis --version` | `phronesis <version>` | 0 |
 | `phronesis -h`, `phronesis --help` | Usage (SPEC item 3.8) | 0 |
-| Unknown option, category, or skill; unknown harness; `all` or a category with `--uninstall`; `--bashrc`/`--dry-run` without `--init` | Error and close matches to stderr | 2 |
+| Unknown option, category, or skill; unknown harness; `--bashrc`/`--dry-run` without `--init` | Error and close matches to stderr | 2 |
 
 - **3.1** One positional `<category|skill>` word is allowed. A token is
   a category only when it matches a category in use; otherwise it is
   treated as a skill name. Names and category labels must not collide
-  (SPEC item 4.6).
-  - **3.1.1** `all` is a reserved word, not a category or skill name:
-    bare it lists every skill like the bare call; with `--install` or
-    `--project` it selects every bundled skill as one plan (SPEC item
-    6.10). A bundled skill or category named `all` raises at import;
-    `all` with `--uninstall` exits 2 (SPEC item 6.11).
+  (SPEC item 4.6). With `--install` or `--project` the word must name
+  a single bundled skill: a category label, or any other non-skill
+  word, exits 2 with close matches (SPEC item 3.5) - there is no
+  category or `all` bulk install.
 - **3.2** `--install` and `--project` are mutually exclusive, and so are
-  `--install` and `--uninstall`; each needs one `<category|skill|all>`
-  word; with neither install nor uninstall option the call lists.
+  `--install` and `--uninstall`; each needs a skill word; with neither
+  install nor uninstall option the call lists.
   `--project` scopes `--uninstall` to the project (SPEC item 6.7).
 - **3.3** Listing format (bare, `--list`, filtered, one skill):
   - **3.3.1** First line `Phronesis Version: <version>`. When at least
@@ -164,8 +157,8 @@ python-tdd   1.2.0    development
   repository root works the same.
 - **3.8** Shell completion uses argcomplete and is off when the
   package is not installed (guarded import). The completion candidates
-  are the category labels in use, the skill names, the `all` word, the
-  `--harness` choices, and `--install`, `--project`, `--force`, `-f`,
+  are the category labels in use, the skill names, the `--harness`
+  choices, and `--install`, `--project`, `--force`, `-f`,
   `--init`, `--bashrc`, `--dry-run`.
 - **3.9** `--version` prints the installed distribution version; when
   the metadata is missing, the version falls back to the checkout
@@ -219,10 +212,10 @@ python-tdd   1.2.0    development
 - **6.1** `phronesis <skill> --install` copies the whole skill
   directory from the bundle into `harness.global_dir()/<name>/`;
   `--project` copies into `harness.project_dir(cwd)/<name>/`. Parent
-  directories are created. The word may name a skill (SPEC item 3.1),
-  a category, or `all` (SPEC item 6.10).
+  directories are created. The word must name one bundled skill
+  (SPEC item 3.1).
 - **6.2** Every install drafts its plan before writing anything. One
-  line to stdout per selected skill, in name order:
+  draft line to stdout for the selected skill:
   `would install <name> <version> (<harness>, <scope>) -> <path>`
   when the target `SKILL.md` does not exist;
   `would update <name> <installed> -> <version> (<harness>, <scope>)
@@ -267,20 +260,8 @@ python-tdd   1.2.0    development
 - **6.9** Uninstall removes the whole skill directory, and the
   locally maintained `MEMORIES.md` dies with it; to keep the memory,
   copy the file out before `--uninstall`.
-- **6.10** `phronesis <category> --install` selects every skill whose
-  front matter `category` equals the word; `phronesis all --install`
-  selects every bundled skill. One plan, one draft, one confirmation
-  covers the whole selection (SPEC item 6.2); `--project` and
-  `--force` apply to every selected skill. An empty or unknown
-  category exits 2 with close matches (SPEC item 3.5).
-- **6.11** `all`, or a label that resolves to a category, with
-  `--uninstall` exits 2 with the single-skill usage on stderr:
-  removal stays one skill at a time, so an accidental bulk removal
-  cannot happen behind one word.
-- **6.12** `phronesis <category>` alone still only filters the list;
-  it never installs without `--install` or `--project`.
-- **6.13** When every selected skill is already up to date, the run
-  prints the SPEC item 6.2 up-to-date lines, then `nothing to
+- **6.13** When the selected skill is already up to date, the run
+  prints the SPEC item 6.2 up-to-date line, then `nothing to
   install`, and exits 0 without prompting (install-side mirror of
   SPEC item 7.8).
 - **6.14** Draft lines are colored when colors are enabled, with the

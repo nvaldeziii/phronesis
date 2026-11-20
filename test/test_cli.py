@@ -199,17 +199,6 @@ def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
     assert memories.read_text(encoding="utf-8") == "precious\n"
 
 
-def test_all_install_skips_up_to_date_skills(config, capsys, monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda prompt: "")
-    run(capsys, "python-tdd", "--install", "-f")
-    code, out, err = run(capsys, "all", "--install")
-    assert code == 0
-    assert "python-tdd 1.2.0 is already up to date (vibe, global)" in out
-    assert "(installed:" not in out
-    assert "proceed with 5 install(s)? [Y/n]" in err
-    assert len(state.load(state.state_path())) == len(registry.SKILLS)
-
-
 def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
     def fail(prompt):
         raise AssertionError("force must not prompt")
@@ -551,61 +540,33 @@ def test_update_with_no_bundled_target_prompts_nothing(config, capsys):
     assert "nothing to update" in out
 
 
-# --- category and all installation (SPEC items 3.1.1, 6.10 to 6.12)
+# --- one skill per install, no bulk (SPEC item 3.1)
 
 
-def test_category_install_installs_every_skill_in_category(
-        config, capsys, monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda prompt: "")
-    code, out, _ = run(capsys, "documentation", "--install")
-    assert code == 0
-    assert out.count("would install") == 2
-    names = sorted(e["name"] for e in state.load(state.state_path()))
-    assert names == ["sectionize-markdown", "specification-writer"]
+def test_category_is_not_an_install_word(config, capsys):
+    code, _, err = run(capsys, "security", "--install")
+    assert code == 2
+    assert "unknown skill" in err
+    assert state.load(state.state_path()) == []
 
 
-def test_all_bare_call_lists_every_skill(config, capsys):
-    code, out, _ = run(capsys, "all")
-    assert code == 0
-    assert out.startswith("Phronesis Version:")
-    assert "python-tdd" in out and "fiona" in out
+def test_all_is_not_an_install_word(config, capsys):
+    code, _, err = run(capsys, "all", "--install")
+    assert code == 2
+    assert "unknown skill 'all'" in err
+    assert state.load(state.state_path()) == []
 
 
-def test_all_install_installs_every_bundled_skill(config, capsys, monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda prompt: "")
-    code, out, _ = run(capsys, "all", "--install")
-    assert code == 0
-    assert out.count("would install") == len(registry.SKILLS)
-    assert sorted(e["name"] for e in state.load(state.state_path())) \
-        == sorted(registry.SKILLS)
-
-
-def test_category_install_accepts_project_scope(
-        config, capsys, tmp_path, monkeypatch):
-    work = tmp_path / "work"
-    work.mkdir()
-    monkeypatch.chdir(work)
-    monkeypatch.setattr("builtins.input", lambda prompt: "")
-    code, _, _ = run(capsys, "security", "--project")
-    assert code == 0
-    target = work / ".vibe" / "skills" / "linux-server-hardening" / "SKILL.md"
-    assert target.is_file()
-    assert state.load(state.state_path())[0]["scope"] == "project"
+def test_all_bare_call_is_unknown(config, capsys):
+    code, _, err = run(capsys, "all")
+    assert code == 2
+    assert "unknown skill" in err
 
 
 def test_unknown_category_word_with_install_exits_two(config, capsys):
     code, _, err = run(capsys, "developmint", "--install")
     assert code == 2
     assert "did you mean" in err
-
-
-def test_uninstall_rejects_all_and_category_words(config, capsys):
-    code, _, err = run(capsys, "all", "--uninstall")
-    assert code == 2
-    assert "--uninstall" in err
-    code, _, err = run(capsys, "security", "--uninstall")
-    assert code == 2
-    assert "--uninstall" in err
 
 
 # --- tab-completion init (SPEC section 13)

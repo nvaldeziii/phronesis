@@ -20,11 +20,9 @@ phronesis                    # list every bundled skill
 ```text
 phronesis                                    list every skill
 phronesis <category>                         filter the list
-phronesis all                                same as the bare call: every skill
 phronesis <skill>                            show one skill and an install hint
 phronesis <skill> --install [--harness <name>]   install globally (~/.vibe/skills)
 phronesis <skill> --project [--harness <name>]   install in the project only (.vibe/skills)
-phronesis <category>|all --install           install a whole category, or everything
 phronesis <skill> --uninstall              remove it again (project scope: add --project)
 phronesis --update                           update every installed skill
 phronesis --init                            register tab completion (bash)

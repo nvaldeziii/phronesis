@@ -27,19 +27,18 @@ from phronesis.formatting import (CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR,
 
 USAGE = ("phronesis [-h] [-l | --list] [--version] [--update] [--init] "
          "[--bashrc <path>] [--dry-run] [--harness <name>] "
-         "[<category|all|skill>] [--install | --uninstall] [--project] [-f]")
+         "[<category|skill>] [--install | --uninstall] [--project] [-f]")
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
 PARSER_EPILOG = ("Forms: phronesis lists every skill; phronesis <category> "
-                 "filters the list; phronesis all is the bare call; phronesis "
-                 "<skill> shows one skill; phronesis <skill|category|all> "
-                 "--install drafts, confirms, and installs one skill, a "
-                 "whole category, or everything (a bare --project installs "
-                 "in the project only); --uninstall removes one skill; "
-                 "phronesis --update drafts and confirms the update of "
-                 "every installed skill; -f skips the confirmation; "
-                 "phronesis --init registers tab completion.")
+                 "filters the list; phronesis <skill> shows one skill; "
+                 "phronesis <skill> --install drafts, confirms, and "
+                 "installs it, a bare --project installs in the project "
+                 "only, and --uninstall removes it again; phronesis "
+                 "--update drafts and confirms the update of every "
+                 "installed skill; -f skips the confirmation; phronesis "
+                 "--init registers tab completion.")
 
 
 class UsageError(Exception):
@@ -136,7 +135,11 @@ def installed_version(skill_md: pathlib.Path) -> str:
 
 def install_skills(skills, harness: harnesses.Harness, scope: str,
                    force: bool, ask=None) -> int:
-    """Draft, confirm, then install or update the skills (SPEC section 6)."""
+    """Draft, confirm, then install or update the skills (SPEC section 6).
+
+    `skills` is the single selected skill wrapped in a list; the plan
+    loop stays name-ordered so a future bulk form would need no rework.
+    """
     if ask is None:
         ask = input
     if scope == "global":
@@ -341,15 +344,6 @@ def show_skills(skills) -> None:
     print(format_list(f"Phronesis Version: {version()}", list(skills)))
 
 
-def resolve_installs(word: str) -> list[registry.Skill]:
-    """The skills behind one install word: all, a category, or one (SPEC 3.1.1, 6.10)."""
-    if word == "all":
-        return list(registry.SKILLS.values())
-    if word in registry.CATEGORIES:
-        return list(registry.skills_in_category(word).values())
-    return [lookup_skill(word)]
-
-
 def dispatch(parsed: argparse.Namespace) -> int:
     """Handle the parsed arguments (SPEC items 3.1 to 3.5, sections 6, 7, 13)."""
     if parsed.version:
@@ -368,32 +362,24 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if parsed.uninstall:
         if len(parsed.words) != 1:
             raise UsageError("usage: phronesis <skill> --uninstall [--project] "
-                             "[--harness <name>] - one skill at a time; "
-                             "'all' and categories are not removable")
-        word = parsed.words[0]
-        if word == "all" or word in registry.CATEGORIES:
-            raise UsageError("usage: phronesis <skill> --uninstall [--project] "
-                             "[--harness <name>] - one skill at a time; "
-                             "'all' and categories are not removable")
+                             "[--harness <name>]")
         scope = "project" if parsed.project else "global"
         harness = harnesses.lookup(parsed.harness)
-        return uninstall_skill(word, harness, scope)
+        return uninstall_skill(parsed.words[0], harness, scope)
     if parsed.install or parsed.project:
         if len(parsed.words) != 1:
-            raise UsageError("usage: phronesis <skill|category|all> "
-                             "--install | --project [-f] [--harness <name>]")
+            raise UsageError("usage: phronesis <skill> --install | --project "
+                             "[-f] [--harness <name>]")
         scope = "global" if parsed.install else "project"
-        skills = resolve_installs(parsed.words[0])
+        skill = lookup_skill(parsed.words[0])
         harness = harnesses.lookup(parsed.harness)
-        return install_skills(skills, harness, scope, parsed.force)
+        return install_skills([skill], harness, scope, parsed.force)
     if parsed.list or not parsed.words:
         show_skills(registry.SKILLS.values())
         return 0
     word = parsed.words[0]
-    if len(parsed.words) == 1 and (word == "all" or word in registry.CATEGORIES):
-        skills = (registry.SKILLS.values() if word == "all"
-                  else registry.skills_in_category(word).values())
-        show_skills(skills)
+    if word in registry.CATEGORIES and len(parsed.words) == 1:
+        show_skills(registry.skills_in_category(word).values())
         return 0
     skill = lookup_skill(word)
     show_skills([skill])

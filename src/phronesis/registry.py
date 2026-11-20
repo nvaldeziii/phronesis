@@ -100,10 +100,6 @@ CATEGORIES: dict[str, list[str]] = {}
 for _skill in SKILLS.values():
     CATEGORIES.setdefault(_skill.category, []).append(_skill.name)
 
-if "all" in SKILLS or "all" in CATEGORIES:
-    raise RegistryError("'all' is reserved (SPEC item 3.1.1); "
-                        "a skill or category must not take the word")
-
 
 def skills_in_category(category: str) -> dict[str, Skill]:
     """The skills with the category (SPEC item 3.1)."""
