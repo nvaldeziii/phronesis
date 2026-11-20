@@ -30,8 +30,21 @@ def run(capsys, *argv):
 # --- catalog and grammar (SPEC items 3.1 to 3.3)
 
 
-def test_bare_call_lists_every_skill(config, capsys):
+def test_bare_call_prints_the_usage_block(config, capsys):
     code, out, err = run(capsys)
+    assert code == 0
+    assert out.startswith("phronesis ")
+    assert "Usage: phronesis [options] <verb> [<args>]" in out
+    assert "Most used verbs:" in out
+    for verb in ("catalog", "search", "show", "install", "uninstall",
+                 "update", "list", "add-source"):
+        assert f"  {verb} - " in out
+    assert "phronesis <verb> --help" in out
+    assert "phronesis --init" in out
+
+
+def test_catalog_lists_every_skill(config, capsys):
+    code, out, err = run(capsys, "catalog")
     assert code == 0
     assert out.startswith("Phronesis Version:")
     assert "python-tdd" in out and "1.2.0" in out and "development" in out

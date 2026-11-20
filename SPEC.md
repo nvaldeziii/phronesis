@@ -34,7 +34,8 @@ behavior changes, then change the code and the tests to match.
   them into an agent harness such as Vibe:
 
 ```text
-phronesis                     list every bundled (builtin) skill
+phronesis                     apt-style usage block (SPEC item 3.10)
+phronesis catalog             list every bundled (builtin) skill
 phronesis search <regex>      regex search over name, description, category
 phronesis show <skill>        one skill card plus an install hint
 phronesis install <skill>     install the skill globally
@@ -96,15 +97,19 @@ phronesis/
 
 - **3.1** The grammar is the package-manager style of winget/apt: a
   subcommand verb followed by its arguments. Available verbs:
-  `search`, `show`, `install`, `uninstall`, `update`, `list`,
-  `add-source`. A bare `phronesis` with no verb still lists the
-  bundled (builtin) skills (SPEC item 3.3). Any other first word
-  is an unknown command: exit 2 with the known verbs on stderr.
+  `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
+  `list`, `add-source`. A bare `phronesis` with no verb prints
+  the apt-style usage block and exits 0 (SPEC item 3.10); the
+  catalog listing lives in the `catalog` verb (SPEC item 3.1.1).
+  Any other first word is an unknown command: exit 2 with the
+  known verbs on stderr.
+  - **3.1.1** `phronesis catalog` lists every bundled (builtin)
+    skill with the SPEC item 3.3 table; it takes no arguments.
 - **3.2** The old flag forms (`<skill> --install`, `--update`,
   `--uninstall`, `-l` / `--list`, bare `<category>` filtering) were
   removed with the package-manager refactor and are not aliases:
   they exit 2 as unknown commands.
-- **3.3** Listing format (the bare call, `search`, `show`):
+- **3.3** Listing format (`catalog`, `search`, `show`):
   - **3.3.1** First line `Phronesis Version: <version>`. When at
     least one skill is listed, a blank line and the table follow.
   - **3.3.2** The table has a header row `skill`, `version`,
@@ -139,7 +144,7 @@ python-tdd   1.2.0    development  builtin
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
   over each bundled skill's concatenated name, description, and
   category; the matches render as the SPEC item 3.3 table. Without
-  a pattern, every bundled skill matches (same as the bare call).
+  a pattern, every bundled skill matches (same as `catalog`).
   An invalid regex exits 2 with the compile error in the message.
   No match prints `no match` and exits 0.
 - **3.5** In `install` and `show`, a word that names no bundled
@@ -169,6 +174,17 @@ python-tdd   1.2.0    development  builtin
   per installation; its table reuses the SPEC item 3.3 columns,
   and the line under each row is the installed skill directory
   path, wrapped and indented like a description.
+- **3.10** A bare `phronesis` (no verb) prints the apt-style
+  usage block on stdout and exits 0:
+  the line `phronesis <version> (<N> bundled skills)`, then
+  `Usage: phronesis [options] <verb> [<args>]`, a blank line, a
+  one-paragraph description of the tool, a blank line, and
+  `Most used verbs:` followed by one indented line per verb in
+  grammar order, each `<verb> - <one-line summary>`:
+  `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
+  `list`, `add-source`. The block ends with the
+  `phronesis <verb> --help` hint and the `phronesis --init` tab
+  completion hint. The text is plain (no colors).
 
 ## 4. Skill registry and front matter
 
@@ -313,7 +329,7 @@ python-tdd   1.2.0    development  builtin
 - **6.17** The `source` column: `builtin` when the installation's
   skill is bundled, `unknown` for a tracked entry whose skill is
   no longer bundled, `untracked` for an install found on disk with
-  no state entry. The bundled catalog tables (bare call, `search`,
+  no state entry. The bundled catalog tables (`catalog`, `search`,
   `show`) show `builtin` for every row.
 
 ## 7. Update

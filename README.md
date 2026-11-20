@@ -21,7 +21,8 @@ The grammar follows winget/apt: a verb, then its arguments. The catalog
 tables show a `source` column; bundled skills are `builtin`.
 
 ```text
-phronesis                     list every bundled (builtin) skill
+phronesis                     usage block, apt style (version and the verbs)
+phronesis catalog             list every bundled (builtin) skill
 phronesis search <regex>      case-insensitive regex over name, description, category
 phronesis show <skill>        one skill card plus an install hint
 phronesis install <skill>     install globally (~/.vibe/skills; --project for .vibe/skills)

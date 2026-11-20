@@ -44,6 +44,17 @@ PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
                  "-f / --force is passed. phronesis --init registers "
                  "tab completion.")
 
+USAGE_VERBS = (
+    ("catalog", "list every bundled (builtin) skill"),
+    ("search", "search skills by a regex over name, description, category"),
+    ("show", "show one skill card and the install hint"),
+    ("install", "install a skill (globally, or in the project)"),
+    ("uninstall", "remove an installed skill"),
+    ("update", "update every installed skill, or one"),
+    ("list", "list every installation, tracked or untracked"),
+    ("add-source", "add a source feed (planned; exits 2)"),
+)
+
 
 class UsageError(Exception):
     """Bad phronesis arguments or an unknown skill (SPEC items 3.2, 3.5)."""
@@ -74,6 +85,8 @@ def build_parser() -> PhronesisParser:
                         help="with --init: print the hook block, change nothing")
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
 
+    verbs.add_parser("catalog",
+                     help="list every bundled (builtin) skill")
     search = verbs.add_parser("search",
                               help="regex search over the bundled skills")
     search.add_argument("pattern", nargs="?", default=None,
@@ -489,6 +502,25 @@ def list_installed() -> int:
     return 0
 
 
+def show_usage() -> None:
+    """The apt-style usage block for the bare call (SPEC item 3.10)."""
+    print(f"phronesis {version()} ({len(registry.SKILLS)} bundled skills)")
+    print("Usage: phronesis [options] <verb> [<args>]")
+    print()
+    print("phronesis is a package manager for agent skills: SKILL.md "
+          "instruction")
+    print("packages bundled in this install and installed into agent "
+          "harnesses")
+    print("such as Vibe; a per-machine state file drives updates.")
+    print()
+    print("Most used verbs:")
+    for name, summary in USAGE_VERBS:
+        print(f"  {name} - {summary}")
+    print()
+    print("See 'phronesis <verb> --help' about a verb's arguments.")
+    print("Tab completion: run 'phronesis --init' once.")
+
+
 def dispatch(parsed: argparse.Namespace) -> int:
     """Handle the parsed arguments (SPEC items 3.1, 3.8, sections 6, 7, 13)."""
     if parsed.version:
@@ -499,7 +531,10 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if parsed.init:  # SPEC item 13.9
         return init_shell_completion(parsed.bashrc, parsed.dry_run)
     verb = parsed.verb
-    if verb is None:  # the bare call: the bundled catalog (SPEC item 3.1)
+    if verb is None:  # the apt-style usage block (SPEC item 3.10)
+        show_usage()
+        return 0
+    if verb == "catalog":  # SPEC item 3.1.1
         show_skills(registry.SKILLS.values())
         return 0
     if verb == "search":
