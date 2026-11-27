@@ -7,10 +7,7 @@ import sys
 
 import pytest
 
-from phronesis import cli
-from phronesis import harnesses
-from phronesis import registry
-from phronesis import state
+from phronesis import cli, harnesses, registry, state
 from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 
 
@@ -36,7 +33,7 @@ def run(capsys, *argv):
 
 
 def test_bare_call_prints_the_usage_block(config, capsys):
-    code, out, err = run(capsys)
+    code, out, _err = run(capsys)
     assert code == 0
     assert out.startswith("phronesis ")
     assert "Usage: phronesis [options] <verb> [<args>]" in out
@@ -49,7 +46,7 @@ def test_bare_call_prints_the_usage_block(config, capsys):
 
 
 def test_catalog_lists_every_skill(config, capsys):
-    code, out, err = run(capsys, "catalog")
+    code, out, _err = run(capsys, "catalog")
     assert code == 0
     assert out.startswith("Phronesis Version:")
     assert "python-tdd" in out and "1.2.0" in out and "development" in out
@@ -83,7 +80,7 @@ def test_old_flag_forms_exit_two(config, capsys):
     assert code == 2
     code, _, _ = run(capsys, "--update")
     assert code == 2
-    code, _, err = run(capsys, "--list")
+    code, _, _err = run(capsys, "--list")
     assert code == 2
 
 
@@ -168,7 +165,7 @@ def test_unknown_harness_exits_two(config, capsys):
 
 
 def test_install_needs_one_skill_word(config, capsys):
-    code, _, err = run(capsys, "install")
+    code, _, _err = run(capsys, "install")
     assert code == 2
 
 
@@ -287,7 +284,7 @@ def test_install_same_version_is_up_to_date(config, capsys, monkeypatch):
                         lambda prompt: (_ for _ in ()).throw(
                             AssertionError("up to date must not prompt")))
     run(capsys, "install", "python-tdd", "-f")
-    code, out, err = run(capsys, "install", "python-tdd")
+    code, out, _err = run(capsys, "install", "python-tdd")
     assert code == 0
     assert "python-tdd 1.2.0 is already up to date (vibe, global)" in out
     assert "nothing to install" in out
@@ -378,7 +375,7 @@ def test_update_path_draft_colorizes_the_installed_version(
 
 
 def test_short_force_flag_matches_long(config, capsys):
-    code, out, _ = run(capsys, "install", "python-tdd", "-f")
+    code, _out, _ = run(capsys, "install", "python-tdd", "-f")
     assert code == 0
 
 
@@ -427,7 +424,7 @@ def test_update_refreshes_installed_skills(config, capsys):
     (skills_root / "python-tdd").mkdir(parents=True)
     (skills_root / "python-tdd" / "SKILL.md").write_text("-old one-\n",
                                                          encoding="utf-8")
-    code, out, err = run(capsys, "update", "-f")
+    code, out, _err = run(capsys, "update", "-f")
     assert code == 0
     assert "would update python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
     assert "1.0.0 -> 1.2.0" in out
@@ -472,7 +469,7 @@ def test_update_warns_for_unbundled_skill(config, capsys):
     state.save([{"name": "ghost", "version": "1.0.0", "harness": "vibe",
                  "scope": "global", "path": "/tmp/ghost/SKILL.md",
                  "installed": "2026-01-01"}], path)
-    code, out, err = run(capsys, "update")
+    code, _out, err = run(capsys, "update")
     assert code == 0
     assert "no registered source" in err
 
@@ -801,7 +798,7 @@ def test_uninstall_refuses_a_non_skill_directory(config, capsys):
 
 
 def test_uninstall_refuses_a_name_mismatch(config, capsys):
-    skill_md_run = run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "python-tdd", "-f")
     target_dir = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     other = target_dir.parent / "other-name"
     other.mkdir()
@@ -829,7 +826,7 @@ def test_uninstall_of_unbundled_name_is_allowed(config, capsys):
     (target / "SKILL.md").write_text(
         "---\nname: retired-skill\nversion: 0.9.0\ndescription: gone\n"
         "category: misc\n---\n", encoding="utf-8")
-    code, out, _ = run(capsys, "uninstall", "retired-skill")
+    code, _out, _ = run(capsys, "uninstall", "retired-skill")
     assert code == 0
     assert not target.exists()
 
@@ -919,7 +916,7 @@ def test_uninstall_overwrite_answer_wipes_protected_files(config, capsys,
     monkeypatch.setattr("builtins.input", lambda prompt: "o")
     run(capsys, "install", "python-tdd", "-f")
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
-    code, out, _ = run(capsys, "uninstall", "python-tdd")
+    code, _out, _ = run(capsys, "uninstall", "python-tdd")
     assert code == 0
     assert not target.exists()  # nothing of the skill survives
     assert state.load(state.state_path()) == []
@@ -944,12 +941,12 @@ def test_uninstall_without_recorded_protection_removes_whole(config, capsys):
 def test_init_appends_the_managed_block(config, capsys, tmp_path):
     bashrc = tmp_path / "bashrc"
     bashrc.write_text("export A=1\n", encoding="utf-8")
-    code, out, err = run(capsys, "--init", "--bashrc", str(bashrc))
+    code, _out, _err = run(capsys, "--init", "--bashrc", str(bashrc))
     assert code == 0
     text = bashrc.read_text(encoding="utf-8")
     assert text.startswith("export A=1\n")
     assert text.endswith("# END phronesis init: argcomplete\n")
-    assert f"' phronesis)\"" in text
+    assert "' phronesis)\"" in text
     assert "register-python-argcomplete" in text
 
 
@@ -976,7 +973,7 @@ def test_init_without_a_register_script_exits_three(
         config, capsys, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "register_script_path", lambda: None)
     bashrc = tmp_path / "bashrc"
-    code, out, err = run(capsys, "--init", "--bashrc", str(bashrc))
+    code, _out, err = run(capsys, "--init", "--bashrc", str(bashrc))
     assert code == 3
     assert "register-python-argcomplete" in err
     assert not bashrc.exists()
@@ -1020,5 +1017,5 @@ def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
     assert "homemade" in out and "untracked" in out
     assert "untracked.homemade" not in out  # no known group (SPEC 6.17.1)
     assert "0.9.0" in out
-    row = [line for line in out.splitlines() if line.startswith("homemade")][0]
+    row = next(line for line in out.splitlines() if line.startswith("homemade"))
     assert " - " in row  # the missing category renders as a dash cell

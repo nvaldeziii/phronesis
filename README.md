@@ -170,10 +170,12 @@ python autotest.py frontmatter   # only the named checks
 
 ## Adding a skill
 
-See [CONTRIBUTING.md](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/CONTRIBUTING.md). The short version: one
+See [CONTRIBUTING.md][contributing]. The short version: one
 directory per skill under `skill/`, everything the agent needs in a
 single `SKILL.md`, and `python autotest.py` green before you commit.
 
 ## License
 
 [MIT](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/LICENSE)
+
+[contributing]: https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/CONTRIBUTING.md

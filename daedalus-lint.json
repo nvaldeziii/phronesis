@@ -1,0 +1,7 @@
+{
+  "markdown": {
+    "frontmatter": {
+      "ignore_file": ["README.md"]
+    }
+  }
+}

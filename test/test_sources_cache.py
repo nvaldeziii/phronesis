@@ -11,8 +11,7 @@ import zipfile
 
 import pytest
 
-from phronesis import harnesses
-from phronesis import sources
+from phronesis import harnesses, sources
 
 SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
             "description: {description}\ncategory: {category}\n---\n"

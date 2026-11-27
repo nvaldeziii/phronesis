@@ -11,29 +11,30 @@ import argparse
 import dataclasses
 import difflib
 import fnmatch
+import importlib.util
 import json
 import os
-import re
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 
-try:  # SPEC item 1.5: completion is optional and never breaks the CLI
+if importlib.util.find_spec("argcomplete") is not None:  # SPEC item 1.5: optional
     from argcomplete import autocomplete as _autocomplete
-except ImportError:  # pragma: no cover - only hit without argcomplete
+else:  # pragma: no cover - only hit without argcomplete
     _autocomplete = None
 
-from phronesis import completions
-from phronesis import harnesses
-from phronesis import registry
-from phronesis import sources
-from phronesis import state
-from phronesis import version
-from phronesis.formatting import (CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR,
-                                  colorize, format_list)
+from phronesis import completions, harnesses, registry, sources, state, version
+from phronesis.formatting import (
+    CATEGORY_COLOR,
+    NAME_COLOR,
+    VERSION_COLOR,
+    colorize,
+    format_list,
+)
 
 USAGE = ("phronesis [-h] [--version] [--init] [--bashrc <path>] "
          "[--dry-run] | phronesis <verb> [<args>]")
@@ -74,6 +75,15 @@ USAGE_VERBS = (
 
 EXIT_PROBLEMS = 1  # verify found modified or missing installs (SPEC 3.7)
 COLUMNS = ("name", "id", "version", "harness", "scope", "path")
+
+
+INIT_MARKER_BEGIN = "# BEGIN phronesis init: argcomplete"
+INIT_MARKER_END = "# END phronesis init: argcomplete"
+EXIT_NO_REGISTER = 3
+
+SOURCES_SHAPE = ('{"sources": [{"name": "...", '
+                 '"ref": "<path-or-url>"}]}')
+FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Windows (audit 4.3.3)
 
 
 class UsageError(Exception):
@@ -388,13 +398,13 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
         existing = installed_version(skill_md)
         if existing == skill.version:  # SPEC items 6.2, 6.13
             rows.append(("uptodate",
-                         f"{name} {version} is already up to date "
-                         f"({harness.name}, {scope})", skill, existing, []))
+                         (f"{name} {version} is already up to date "
+                          f"({harness.name}, {scope})"), skill, existing, []))
             continue
         installed_colored = colorize(existing, CATEGORY_COLOR)
         rows.append(("update",
-                     f"would update {name} {installed_colored} -> "
-                     f"{version} {where}", skill, existing,
+                     (f"would update {name} {installed_colored} -> "
+                      f"{version} {where}"), skill, existing,
                      local_edits(skill_md.parent, recorded)))
     for _kind, line, _skill, _existing, edits in rows:
         print(line)
@@ -514,10 +524,6 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str,
 
 
 # --- tab-completion init (SPEC section 13, daedalus init pattern)
-
-INIT_MARKER_BEGIN = "# BEGIN phronesis init: argcomplete"
-INIT_MARKER_END = "# END phronesis init: argcomplete"
-EXIT_NO_REGISTER = 3
 
 
 def register_script_path() -> pathlib.Path | None:
@@ -935,10 +941,6 @@ def list_installed(offline: bool = False, as_json: bool = False) -> int:
 
 
 # --- source verbs (SPEC section 14)
-
-SOURCES_SHAPE = ('{"sources": [{"name": "...", '
-                 '"ref": "<path-or-url>"}]}')
-FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Windows (audit 4.3.3)
 
 
 def editor_command(path: pathlib.Path) -> list[str]:

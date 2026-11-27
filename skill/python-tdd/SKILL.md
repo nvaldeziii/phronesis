@@ -133,6 +133,9 @@ robustness.
 1. **Test First** (Red):
 
    ```python
+   from bank_account import BankAccount
+
+
    def test_deposit_increases_balance():
        account = BankAccount()
        account.deposit(100)

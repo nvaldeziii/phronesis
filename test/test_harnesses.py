@@ -1,5 +1,4 @@
 """Harness tests: lookup and the vibe locations (SPEC section 5)."""
-import pathlib
 
 import pytest
 

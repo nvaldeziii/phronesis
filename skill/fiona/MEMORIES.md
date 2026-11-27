@@ -53,7 +53,7 @@ to pages under `wiki/`.
   - **1.1.2.3** An entry never changes a tool contract: a command, a
     flag, or a required frontmatter field.
 - **1.1.3** Every heading and list item is numbered as
-  [sectionize-markdown](../../skills/sectionize-markdown/SKILL.md)
+  [sectionize-markdown](../sectionize-markdown/SKILL.md)
   describes. Cite an item as `fiona MEMORIES.md item 2.1.3`; a
   new item takes the next free number in its subsection.
 

@@ -1,3 +1,10 @@
+---
+name: phronesis-contributing
+version: 0.17.0
+description: How to build, test, and release phronesis.
+title: Contributing to phronesis
+---
+
 # Contributing to phronesis
 
 A **skill** is one directory under `skill/` containing a single

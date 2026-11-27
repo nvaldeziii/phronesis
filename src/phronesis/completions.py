@@ -7,8 +7,7 @@ large, and search is the discovery path (SPEC item 3.8.1).
 """
 from __future__ import annotations
 
-from phronesis import harnesses
-from phronesis import sources
+from phronesis import harnesses, sources
 
 
 def harness_completer(prefix: str, **_kwargs) -> list[str]:

@@ -12,6 +12,7 @@ Credentials are never handled by this script: twine prompts or reads
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import logging
 import pathlib
 import subprocess
@@ -20,9 +21,9 @@ import tomllib
 import urllib.error
 import urllib.request
 
-try:  # completion is optional and never breaks the script
+if importlib.util.find_spec("argcomplete") is not None:  # completion is optional
     from argcomplete import autocomplete
-except ImportError:  # pragma: no cover - completion off without argcomplete
+else:  # pragma: no cover - completion off without argcomplete
     autocomplete = None
 
 LOGGER = logging.getLogger(__name__)

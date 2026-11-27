@@ -24,6 +24,12 @@ LOCK_NAME = "installed.lock"
 SCHEMA = 2
 
 
+if os.name == "nt":  # pragma: no cover - exercised on Windows only
+    import msvcrt
+else:
+    import fcntl
+
+
 class StateError(Exception):
     """The state file exists but is not valid JSON or not a mapping (SPEC items 8.1, 8.2)."""
 
@@ -77,7 +83,6 @@ def locked(path: pathlib.Path):
     lock_file = path.with_name(LOCK_NAME)
     with open(lock_file, "a+b") as stream:
         if os.name == "nt":  # pragma: no cover - exercised on Windows only
-            import msvcrt
             stream.seek(0)
             msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
             try:
@@ -86,7 +91,6 @@ def locked(path: pathlib.Path):
                 stream.seek(0)
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
         else:
-            import fcntl
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
             try:
                 yield
@@ -150,7 +154,7 @@ def tree_digest(files: dict[str, str]) -> str:
     """One sha256 over the sorted (path, file digest) pairs of a tree."""
     digest = hashlib.sha256()
     for relative, file_hash in sorted(files.items()):
-        digest.update(f"{relative}\0{file_hash}\n".encode("utf-8"))
+        digest.update(f"{relative}\0{file_hash}\n".encode())
     return digest.hexdigest()
 
 
@@ -178,8 +182,8 @@ def record(entries: list[dict], skill, harness: str, scope: str,
         entry["content_sha256"] = tree_digest(files)
     if commit is not None:
         entry["resolved_commit"] = commit
-    kept = [e for e in entries if not (e.get("name"), e.get("harness"), e.get("scope"))
-            == (skill.name, harness, scope)]
+    kept = [e for e in entries
+            if (e.get("name"), e.get("harness"), e.get("scope")) != (skill.name, harness, scope)]
     return sorted([*kept, entry], key=lambda e: (e["name"], e["harness"], e["scope"]))
 
 

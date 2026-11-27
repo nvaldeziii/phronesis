@@ -3,21 +3,42 @@
   "$id": "https://phronesis.invalid/schemas/feed.schema.json",
   "title": "phronesis source feed (SPEC section 14.2)",
   "type": "object",
-  "required": ["source", "skills"],
+  "required": [
+    "source",
+    "skills"
+  ],
   "properties": {
-    "source": {"type": "string", "minLength": 1},
-    "skills": {"type": "array", "items": {"$ref": "#/$defs/entry"}}
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
   },
   "$defs": {
     "pattern": {
       "oneOf": [
-        {"type": "string", "minLength": 1},
+        {
+          "type": "string",
+          "minLength": 1
+        },
         {
           "type": "object",
-          "required": ["pattern"],
+          "required": [
+            "pattern"
+          ],
           "properties": {
-            "pattern": {"type": "string", "minLength": 1},
-            "protected": {"type": "boolean"}
+            "pattern": {
+              "type": "string",
+              "minLength": 1
+            },
+            "protected": {
+              "type": "boolean"
+            }
           },
           "additionalProperties": false
         }
@@ -25,38 +46,104 @@
     },
     "entry": {
       "type": "object",
-      "required": ["id", "name", "description", "category", "files", "install"],
-      "not": {"required": ["version"]},
+      "required": [
+        "id",
+        "name",
+        "description",
+        "category",
+        "files",
+        "install"
+      ],
+      "not": {
+        "required": [
+          "version"
+        ]
+      },
       "properties": {
-        "id": {"type": "string", "pattern": "^[^.]+\\.[^.]+$"},
-        "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
-        "description": {"type": "string", "minLength": 1},
-        "category": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
-        "files": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/pattern"}},
+        "id": {
+          "type": "string",
+          "pattern": "^[^.]+\\.[^.]+$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/pattern"
+          }
+        },
         "install": {
           "oneOf": [
             {
               "type": "object",
-              "required": ["type", "path"],
-              "properties": {"type": {"const": "local"}, "path": {"type": "string"}}
-            },
-            {
-              "type": "object",
-              "required": ["type", "url", "sha256"],
+              "required": [
+                "type",
+                "path"
+              ],
               "properties": {
-                "type": {"const": "archive"},
-                "url": {"type": "string", "pattern": "^(https|file)://"},
-                "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-                "subdir": {"type": "string"}
+                "type": {
+                  "const": "local"
+                },
+                "path": {
+                  "type": "string"
+                }
               }
             },
             {
               "type": "object",
-              "required": ["type", "url"],
+              "required": [
+                "type",
+                "url",
+                "sha256"
+              ],
               "properties": {
-                "type": {"const": "git"},
-                "url": {"type": "string", "pattern": "^https://"},
-                "ref": {"type": "string", "not": {"pattern": "^-"}}
+                "type": {
+                  "const": "archive"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^(https|file)://"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "subdir": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "url"
+              ],
+              "properties": {
+                "type": {
+                  "const": "git"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://"
+                },
+                "ref": {
+                  "type": "string",
+                  "not": {
+                    "pattern": "^-"
+                  }
+                }
               }
             }
           ]

@@ -30,8 +30,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from phronesis import registry
-from phronesis import state
+from phronesis import registry, state
 
 BUILTIN_REF = "builtin://"
 PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
@@ -176,7 +175,7 @@ def _download(url: str, target: pathlib.Path) -> None:
     handle, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".download-")
     try:
         with os.fdopen(handle, "wb") as out, \
-                urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:  # noqa: S310
+                urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:
             total = 0
             while chunk := response.read(64 * 1024):
                 total += len(chunk)
@@ -386,8 +385,7 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     if kind == "archive":
         url = install.get("url")
         sha = install.get("sha256")
-        if not isinstance(url, str) or not (url.startswith("https://")
-                                            or url.startswith("file://")):
+        if not isinstance(url, str) or not url.startswith(("https://", "file://")):
             return False, (f"{source}: archive install of {data['name']!r} "
                            "needs an https or file url")
         if not isinstance(sha, str) or len(sha) != 64 \

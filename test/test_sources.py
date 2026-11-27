@@ -2,16 +2,12 @@
 import hashlib
 import json
 import pathlib
-import shutil
 import subprocess
 import zipfile
 
 import pytest
 
-from phronesis import harnesses
-from phronesis import sources
-from phronesis import state
-
+from phronesis import cli, harnesses, sources, state
 
 SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
             "description: {description}\ncategory: {category}\n---\n"
@@ -138,8 +134,6 @@ def test_install_from_a_local_source_by_id(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
-    from phronesis import state
     code, out, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     assert "installed parser 3.2.1" in out
@@ -174,7 +168,6 @@ def test_install_from_a_git_source(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "install", "acme.frobnicate", "-f")
     assert code == 0, err
     assert "installed frobnicate 9.9.9" in out
@@ -199,7 +192,6 @@ def test_install_from_an_archive_with_sha256(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     assert "installed parser 2.0.0" in out
@@ -221,7 +213,6 @@ def test_archive_with_a_bad_sha256_is_refused(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 2
     assert "sha256 mismatch" in err
@@ -242,7 +233,6 @@ def test_archive_with_an_escaping_member_is_refused(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.evil", "-f")
     assert code == 2
     assert "escapes the extraction root" in err
@@ -259,7 +249,6 @@ def test_fetched_skill_with_a_wrong_name_is_refused(config, tmp_path, capsys):
     ])
     register(config, "acme", str(feed))
 
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 2
     assert "does not match the entry name" in err
@@ -277,7 +266,6 @@ def test_source_add_registers_and_is_usable(config, tmp_path, capsys):
          "install": {"type": "local", "path": "parser"}},
     ])
 
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "source", "add", str(feed))
     assert code == 0, err
     assert "added source acme" in out
@@ -351,7 +339,6 @@ def test_git_repo_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
               name="hardening")
     ref = (tmp_path / "hardening.git").as_uri()
 
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "source", "add", ref)
     assert code == 0, err
     assert "added source nolivaldez" in out
@@ -385,7 +372,6 @@ def test_git_install_ref_defaults_to_latest_roller(config, tmp_path, capsys):
                    check=True)
 
     register(config, "nolivaldez", str(src))
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "install", "hardening", "-f")
     assert code == 0, err
     assert "installed hardening 9.9.9" in out  # the latest roller tag
@@ -399,7 +385,6 @@ def test_directory_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
          "description": "The parser skill", "category": "testing",
          "install": {"type": "local", "path": "."}}])
 
-    from phronesis import cli
     code, out, err = _run(cli, capsys, "source", "add", str(share))
     assert code == 0, err
     assert "added source acme" in out
@@ -420,7 +405,6 @@ def test_feed_entry_without_files_is_skipped(config, tmp_path, capsys):
     feed.write_text(json.dumps({"source": "acme", "skills": entries},
                                indent=2), encoding="utf-8")
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 2
     assert "needs a non-empty 'files' list" in err
@@ -441,7 +425,6 @@ def test_install_materializes_only_the_whitelisted_files(config, tmp_path,
          "description": "The parser skill", "category": "testing",
          "install": {"type": "local", "path": "parser"}}])
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     root = config / "home" / ".vibe" / "skills" / "parser"
@@ -461,7 +444,6 @@ def test_feed_whitelist_excluding_skill_md_is_refused(config, tmp_path,
          "files": ["notes.txt"],
          "install": {"type": "local", "path": "parser"}}])
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 2
     assert "exclude SKILL.md" in err
@@ -480,7 +462,6 @@ def test_fetched_symlinks_never_reach_the_harness(config, tmp_path, capsys):
          "description": "The parser skill", "category": "testing",
          "install": {"type": "local", "path": "parser"}}])
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     root = config / "home" / ".vibe" / "skills" / "parser"
@@ -519,17 +500,16 @@ def test_protected_pattern_is_also_a_whitelist_pattern(config, tmp_path,
     # the tagged object is an element of files: it whitelists too
     feed = _custom_convention_feed(tmp_path)
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     convention = (config / "home" / ".vibe" / "skills" / "parser"
                   / "CONVENTION.md")
     assert convention.read_text(encoding="utf-8") == "template v1\n"
-    entry = [e for e in sources.catalog(sources.load_feeds())
-             if e.id == "acme.parser"][0]
+    entry = next(e for e in sources.catalog(sources.load_feeds())
+                 if e.id == "acme.parser")
     assert entry.protected == ("CONVENTION.md",)
-    row = [e for e in state.load(state.state_path())
-           if e["name"] == "parser"][0]
+    row = next(e for e in state.load(state.state_path())
+               if e["name"] == "parser")
     assert row["protected"] == ["CONVENTION.md"]  # SPEC item 8.2
 
 
@@ -546,7 +526,6 @@ def test_protected_pattern_matching_skill_md_is_refused(config, tmp_path,
     feed.write_text(json.dumps({"source": "acme", "skills": entries},
                                indent=2), encoding="utf-8")
     register(config, "acme", str(feed))
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 2
     assert "protected pattern matching SKILL.md" in err
@@ -559,14 +538,13 @@ def test_differing_protected_file_prompts_overwrite(config, tmp_path,
     register(config, "acme", str(feed))
     convention = (config / "home" / ".vibe" / "skills" / "parser"
                   / "CONVENTION.md")
-    from phronesis import cli
     code, _, err = _run(cli, capsys, "install", "acme.parser", "-f")
     assert code == 0, err
     convention.write_text("precious local memory\n", encoding="utf-8")
     _bump_skill(tmp_path)  # a new incoming SKILL.md
     answers = iter(["y", "o"])  # confirm, then overwrite
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
-    code, out, err = _run(cli, capsys, "install", "acme.parser")
+    code, _out, err = _run(cli, capsys, "install", "acme.parser")
     assert code == 0, err
     assert "the incoming CONVENTION.md differs" in err  # SPEC item 6.18.2
     assert convention.read_text(encoding="utf-8") == "template v1\n"
@@ -578,7 +556,6 @@ def test_differing_protected_file_prompt_skip_keeps_the_local_copy(
     register(config, "acme", str(feed))
     convention = (config / "home" / ".vibe" / "skills" / "parser"
                   / "CONVENTION.md")
-    from phronesis import cli
     _run(cli, capsys, "install", "acme.parser", "-f")
     convention.write_text("precious local memory\n", encoding="utf-8")
     _bump_skill(tmp_path)
@@ -599,7 +576,6 @@ def test_force_skips_the_prompt_and_keeps_protected_files(config, tmp_path,
     register(config, "acme", str(feed))
     convention = (config / "home" / ".vibe" / "skills" / "parser"
                   / "CONVENTION.md")
-    from phronesis import cli
     _run(cli, capsys, "install", "acme.parser", "-f")
     convention.write_text("precious local memory\n", encoding="utf-8")
     _bump_skill(tmp_path)
@@ -616,10 +592,9 @@ def test_uninstall_prompts_over_protected_files(config, tmp_path, capsys,
     feed = _custom_convention_feed(tmp_path)
     register(config, "acme", str(feed))
     root = config / "home" / ".vibe" / "skills" / "parser"
-    from phronesis import cli
     _run(cli, capsys, "install", "acme.parser", "-f")
     monkeypatch.setattr("builtins.input", lambda prompt: "")
-    code, out, err = _run(cli, capsys, "uninstall", "parser")
+    code, out, _err = _run(cli, capsys, "uninstall", "parser")
     assert code == 0
     assert "kept CONVENTION.md -> " in out  # SPEC item 6.9
     assert (root / "CONVENTION.md").is_file()

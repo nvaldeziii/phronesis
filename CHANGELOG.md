@@ -1,3 +1,10 @@
+---
+name: phronesis-changelog
+version: 0.17.0
+description: Release history for phronesis.
+title: phronesis changelog
+---
+
 # Changelog
 
 All notable changes to phronesis. The SPEC describes current behavior

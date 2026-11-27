@@ -3,20 +3,22 @@ lock files, git URL policy, download and archive caps, id collisions,
 harness detection, offline reads, and the source verbs (audit items 2
 to 4, SPEC sections 6, 7, 8, 14)."""
 import json
+import os
 import pathlib
+import subprocess
 import zipfile
 
 import pytest
 
-from phronesis import cli
-from phronesis import harnesses
-from phronesis import registry
-from phronesis import sources
-from phronesis import state
+from phronesis import cli, harnesses, registry, sources, state
 
 SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
             "description: {description}\ncategory: {category}\n---\n"
             "# {name}\nUse it wisely.\n")
+
+
+if os.name != "nt":  # the lock test below is POSIX only
+    import fcntl
 
 
 @pytest.fixture
@@ -146,14 +148,13 @@ def test_schema_one_files_still_load(config):
     assert state.load(path) == [{"name": "x"}]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="uses fcntl")
 def test_locked_blocks_a_second_holder_until_released(config):
-    import fcntl
     path = state.state_path()
     with state.locked(path):
         lock_file = path.with_name(state.LOCK_NAME)
-        with open(lock_file, "a+b") as other:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(lock_file, "a+b") as other, pytest.raises(BlockingIOError):
+            fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     with open(path.with_name(state.LOCK_NAME), "a+b") as other:
         fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # free now
 
@@ -356,7 +357,7 @@ def test_export_then_import_reinstalls_the_set(config, capsys, tmp_path):
     assert run(capsys, "export", str(lock))[0] == 0
     run(capsys, "uninstall", "tool")
     assert not (config / "home" / ".vibe" / "skills" / "tool").exists()
-    code, out, err = run(capsys, "import", str(lock), "-f")
+    code, _out, err = run(capsys, "import", str(lock), "-f")
     assert code == 0, err
     assert (config / "home" / ".vibe" / "skills" / "tool" / "SKILL.md").is_file()
 
@@ -434,7 +435,6 @@ def test_an_unpinned_git_install_warns(config, tmp_path, capsys):
     register("git", str(feed))
     feeds = sources.load_feeds()
     entry = sources.resolve(feeds, "git.unpinned")
-    import subprocess
     subprocess.run(["git", "init", "-q", str(repo / "unpinned")], check=True)
     subprocess.run(["git", "-C", str(repo / "unpinned"), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repo / "unpinned"), "-c", "user.name=t",

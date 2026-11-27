@@ -22,7 +22,7 @@ updated: 2026-10-21
 A skill with memory keeps what its users want from that skill across
 sessions, in a `MEMORIES.md` file beside its `SKILL.md`. The blank
 file to copy is [MEMORIES](./MEMORIES.md). The wiki-wide memory is
-[MEMORY](../../../MEMORY.md); this skill does not replace it.
+`MEMORY`; this skill does not replace it.
 
 Every heading and list item is numbered as
 [sectionize-markdown](../sectionize-markdown/SKILL.md)
@@ -41,10 +41,10 @@ describes. Cite a rule as `memory skill item 2.3`.
 - **1.3** It does not hold:
   - **1.3.1** Knowledge from sources; that is a page under `wiki/`.
   - **1.3.2** Preferences for the whole wiki; those go to
-    [MEMORY](../../../MEMORY.md).
+    `MEMORY`.
   - **1.3.3** Passwords, tokens, cookies, or personal data.
 - **1.4** Precedence, from strongest to weakest:
-  - **1.4.1** The boundaries in [AGENTS](../../../AGENTS.md) and tool
+  - **1.4.1** The boundaries in `AGENTS` and tool
     contracts (commands, flags, required frontmatter).
   - **1.4.2** The skill's `MEMORIES.md`, for work done with that skill.
   - **1.4.3** The wiki's `MEMORY.md`.

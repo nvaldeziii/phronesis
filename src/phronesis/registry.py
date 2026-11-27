@@ -12,6 +12,8 @@ import re
 
 import yaml
 
+from phronesis import REPO_ROOT
+
 FRONTMATTER_KEYS = ("name", "version", "description", "category")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 CATEGORY = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -97,7 +99,6 @@ def skills_root():
     try:
         return importlib.resources.files("phronesis._skills")
     except ModuleNotFoundError:
-        from phronesis import REPO_ROOT
         return REPO_ROOT / "skill"
 
 

@@ -1,3 +1,10 @@
+---
+name: phronesis-audit
+version: 0.17.0
+description: Open audit items for phronesis after the 0.17.0 change.
+title: phronesis audit
+---
+
 # phronesis audit
 
 <!-- toc-start: headings 2..6 -->

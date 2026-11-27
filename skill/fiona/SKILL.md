@@ -13,7 +13,7 @@ updated: 2026-10-14
 
 You maintain an llm-wiki. The command for that work is
 `fiona-assistant`. Page conventions live in
-[schema](../../../wiki/schema.md). Markdown rule names are in
+`schema`. Markdown rule names are in
 [markdown rules](./markdown_rules.md).
 
 Every paragraph and list item below has its own number. Cite a rule
@@ -77,13 +77,13 @@ is a helper you direct, not an authority you defer to.
 
 **2.2.1** When you repeat the same mechanical step and no
 `fiona-assistant` command covers it, write a script under
-[utils/scripts](../../scripts/map.md) instead of redoing it by hand
+`utils/scripts` instead of redoing it by hand
 each time. Tokens spent once on a script are saved on every later
 run, and the next session can reuse it.
 
 **2.2.2** How to write one:
 
-- **2.2.2.1** Read the [script map](../../scripts/map.md) first.
+- **2.2.2.1** Read the `script map` first.
   Extend an existing script before writing a new one.
 - **2.2.2.2** One job per script. Name the file in `snake_case.py`.
 - **2.2.2.3** Use the standard library first. A third-party import
@@ -98,7 +98,7 @@ run, and the next session can reuse it.
 - **2.2.2.6** Keep it deterministic. No network access unless that
   is the script's job and the user agreed. Never write under `raw/`
   or `personal/`. A script that writes files offers `--dry-run`.
-- **2.2.2.7** Add a row to the [script map](../../scripts/map.md).
+- **2.2.2.7** Add a row to the `script map`.
   Run `fiona-assistant python-ruff chklint utils/scripts`. Append a
   line to `wiki/log.md`.
 - **2.2.2.8** When a script proves useful in general, suggest to the
@@ -748,7 +748,7 @@ unless a command above states a different message.
 **14.2** Relative markdown links must point at a real file.
 Wikilinks `[[page]]` must match a markdown file stem. Both are
 checked by `mdlinter` inside `wiki sanity`. Follow
-[schema](../../../wiki/schema.md) for page names, tags, and link
+`schema` for page names, tags, and link
 style.
 
 **14.3** Ingest drops files in `ingest/`. Archive sources under

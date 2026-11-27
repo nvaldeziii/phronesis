@@ -7,9 +7,7 @@ import json
 import pathlib
 import tempfile
 
-from phronesis import cli
-from phronesis import completions
-from phronesis import registry
+from phronesis import cli, completions, registry, sources
 
 
 def test_harness_completer_lists_registered():
@@ -24,7 +22,6 @@ def test_source_completer_lists_registered(tmp_path, monkeypatch):
         assert completions.source_completer("") == ["builtin"]
         assert completions.source_completer("b") == ["builtin"]
         assert completions.source_completer("x") == []
-        from phronesis import sources
         path = sources.sources_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"sources": [

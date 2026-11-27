@@ -3,16 +3,27 @@
   "$id": "https://phronesis.invalid/schemas/sources.schema.json",
   "title": "sources.json, the registered source feeds (SPEC section 14.1)",
   "type": "object",
-  "required": ["sources"],
+  "required": [
+    "sources"
+  ],
   "properties": {
     "sources": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "ref"],
+        "required": [
+          "name",
+          "ref"
+        ],
         "properties": {
-          "name": {"type": "string", "minLength": 1},
-          "ref": {"type": "string", "minLength": 1}
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

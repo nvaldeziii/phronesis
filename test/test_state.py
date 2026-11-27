@@ -4,8 +4,7 @@ import pathlib
 
 import pytest
 
-from phronesis import registry
-from phronesis import state
+from phronesis import registry, state
 
 
 def test_config_home_honors_override():

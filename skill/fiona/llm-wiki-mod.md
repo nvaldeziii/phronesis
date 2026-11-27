@@ -12,7 +12,7 @@ tags: [wiki, schema]
 A persistent knowledge base of interlinked markdown. The pattern
 comes from
 [Andrej Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
-Page rules are in [schema](../../../wiki/schema.md). Commands and
+Page rules are in `schema`. Commands and
 the edit loop are in the [Fiona skill](./SKILL.md).
 
 - [1. Core idea](#1-core-idea)
@@ -36,7 +36,7 @@ the pages, updates cross-references, and keeps the bookkeeping.
 ## 2. Layers
 
 Three layers. The directory tree in
-[schema](../../../wiki/schema.md) is the map.
+`schema` is the map.
 
 ### 2.1. Raw sources
 
@@ -56,9 +56,9 @@ consistent.
 
 ### 2.3. The schema
 
-[schema](../../../wiki/schema.md) states file names, frontmatter,
+`schema` states file names, frontmatter,
 tags, when to create a page, and the directory tree.
-[AGENTS.md](../../../AGENTS.md) is the entry point. It loads the
+`AGENTS.md` is the entry point. It loads the
 [Fiona skill](./SKILL.md) for commands and the edit loop. When a
 convention changes, change the schema. Leave the tree in that one
 file.
@@ -68,9 +68,9 @@ file.
 ### 3.1. Ingest
 
 Put a new source in `ingest/`. The agent reads it, writes the
-summary under `wiki/`, updates [index](../../../wiki/index.md),
+summary under `wiki/`, updates `index`,
 updates the entity and concept pages the source touches, and
-appends one dated line to [log](../../../wiki/log.md). One source
+appends one dated line to `log`. One source
 can touch many pages. Take sources one at a time when the summary
 should be checked before the next file.
 
@@ -100,11 +100,11 @@ frontmatter, and link checks are in the [Fiona skill](./SKILL.md).
 
 ## 4. Index and log
 
-[index](../../../wiki/index.md) is the catalog. Each page has a
+`index` is the catalog. Each page has a
 link and a one-line summary, grouped by section. Update it when
 a page is added. Read it first when answering a query.
 
-[log](../../../wiki/log.md) is append-only. Each entry is one
+`log` is append-only. Each entry is one
 dated bullet:
 
 ```text
@@ -121,7 +121,7 @@ one cleanup can be reviewed or undone on its own.
 ## 5. Page rules
 
 File names, frontmatter, tags, links, and when to create or split
-a page are in [schema](../../../wiki/schema.md). How to fill the
+a page are in `schema`. How to fill the
 frontmatter and the quality signals is section 15 of the
 [Fiona skill](./SKILL.md). This file does not repeat them.
 
@@ -138,7 +138,7 @@ the pages mean. The agent does the filing.
 ## 7. Scope
 
 This file states the pattern. The directory tree stays in
-[schema](../../../wiki/schema.md). Commands stay in the
+`schema`. Commands stay in the
 [Fiona skill](./SKILL.md). An Obsidian graph, Marp slides,
 Dataview, or a local search engine can sit beside the wiki. This
 wiki does not require them.

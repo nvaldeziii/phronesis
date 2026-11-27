@@ -1,3 +1,10 @@
+---
+name: phronesis-structure
+version: 0.17.0
+description: Diagrams of phronesis structure and flows.
+title: phronesis structure
+---
+
 # phronesis structure
 
 <!-- toc-start: headings 2..6 -->

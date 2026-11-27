@@ -3,24 +3,59 @@
   "$id": "https://phronesis.invalid/schemas/lock.schema.json",
   "title": "phronesis lock file, written by export and read by import (SPEC item 15.11)",
   "type": "object",
-  "required": ["kind", "schema", "skills"],
+  "required": [
+    "kind",
+    "schema",
+    "skills"
+  ],
   "properties": {
-    "kind": {"const": "phronesis-lock"},
-    "schema": {"const": 2},
+    "kind": {
+      "const": "phronesis-lock"
+    },
+    "schema": {
+      "const": 2
+    },
     "skills": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "id", "version", "source", "harness", "scope"],
+        "required": [
+          "name",
+          "id",
+          "version",
+          "source",
+          "harness",
+          "scope"
+        ],
         "properties": {
-          "name": {"type": "string"},
-          "id": {"type": "string"},
-          "version": {"type": "string"},
-          "source": {"type": "string"},
-          "harness": {"type": "string"},
-          "scope": {"enum": ["global", "project"]},
-          "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-          "resolved_commit": {"type": "string"}
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "project"
+            ]
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "resolved_commit": {
+            "type": "string"
+          }
         }
       }
     }

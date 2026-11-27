@@ -9,11 +9,12 @@ Usage:
 import argparse
 import ast
 import concurrent.futures
+import fnmatch
 import functools
+import json
 import logging
 import os
 import pathlib
-import json
 import re
 import shutil
 import subprocess
@@ -225,9 +226,6 @@ def run_frontmatter() -> int:
 
 def check_builtin_feed() -> int:
     """The packaged builtin feed matches the bundle exactly (SPEC 14.7)."""
-    import fnmatch
-    import json
-
     if not SKILL_ROOT.is_dir():
         return 0
     feed_path = SKILL_ROOT / "builtin.json"
@@ -353,16 +351,18 @@ def run_pytest() -> int:
         return check_module_coverage(report)
 
 
-CHECKS = {
-    "sanity": run_sanity,
-    "python_syntax": functools.partial(run_each, check_python_syntax, (".py",)),
-    "pycodestyle": functools.partial(run_on_all, check_pycodestyle, (".py",)),
-    "shellcheck": run_shellcheck,
-    "frontmatter": run_frontmatter,
-    "builtin_feed": check_builtin_feed,
-    "markdown": functools.partial(run_on_all, check_markdown, (".md",)),
-    "pytest": run_pytest,
-}
+def all_checks() -> dict:
+    """The checks by name, in run order."""
+    return {
+        "sanity": run_sanity,
+        "python_syntax": functools.partial(run_each, check_python_syntax, (".py",)),
+        "pycodestyle": functools.partial(run_on_all, check_pycodestyle, (".py",)),
+        "shellcheck": run_shellcheck,
+        "frontmatter": run_frontmatter,
+        "builtin_feed": check_builtin_feed,
+        "markdown": functools.partial(run_on_all, check_markdown, (".md",)),
+        "pytest": run_pytest,
+    }
 
 
 def timed(check) -> tuple[int, float]:
@@ -374,7 +374,7 @@ def timed(check) -> tuple[int, float]:
 def main(names: list[str]) -> int:
     """Run the named checks in parallel, print a summary, return 1 on any failure."""
     with concurrent.futures.ThreadPoolExecutor() as executor:
-        futures = {name: executor.submit(timed, CHECKS[name]) for name in names}
+        futures = {name: executor.submit(timed, all_checks()[name]) for name in names}
         results = {name: future.result() for name, future in futures.items()}
     print("\n########################################")
     print("autotest results")
@@ -384,14 +384,20 @@ def main(names: list[str]) -> int:
     return int(any(errors != 0 for errors, _ in results.values()))
 
 
-if __name__ == "__main__":
+def run_from_command_line() -> int:
+    """Parse the check names, then run them."""
+    table = all_checks()
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checks", nargs="*", metavar="CHECK",
-                        help=f"checks to run (default: all): {', '.join(CHECKS)}")
-    selected = parser.parse_args().checks or list(CHECKS)
-    unknown = sorted(set(selected) - set(CHECKS))
+                        help=f"checks to run (default: all): {', '.join(table)}")
+    selected = parser.parse_args().checks or list(table)
+    unknown = sorted(set(selected) - set(table))
     if unknown:
         parser.error(f"unknown check(s): {', '.join(unknown)}")
     logging.basicConfig(level=logging.INFO, format="%(levelname)-5s %(message)s")
-    sys.exit(main(selected))
+    return main(selected)
+
+
+if __name__ == "__main__":
+    sys.exit(run_from_command_line())

@@ -1,3 +1,10 @@
+---
+name: phronesis-spec
+version: 0.17.0
+description: The phronesis specification, covering behavior, rules, and invariants.
+title: phronesis specification
+---
+
 # phronesis specification
 
 How this repository is laid out, what the CLI does, and the rules for
@@ -403,8 +410,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   scope that saw it first (global), and cannot produce a duplicate
   row.
 - **6.17** The `source` column: the recorded source of the state
-  entry (SPEC item 14.5; `builtin` for legacy entries), `unknown` for a tracked entry whose skill is in
-  no registered feed, `untracked` for an install found on disk
+  entry (SPEC item 14.5; `builtin` for legacy entries), `unknown` for a tracked
+  entry whose skill is in no registered feed, `untracked` for an install found on disk
   with no state entry. The catalog tables (`catalog`, `search`,
   `show`) show each entry's feed name.
   - **6.17.1** The `id` column (SPEC item 3.3.3) of a list row:

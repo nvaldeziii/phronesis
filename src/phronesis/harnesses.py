@@ -9,6 +9,9 @@ from __future__ import annotations
 import abc
 import pathlib
 
+HARNESS_REGISTRY: dict[str, Harness] = {}  # filled after the classes below
+FALLBACK_HARNESS = "vibe"  # the default when nothing is detected; VibeHarness.name
+
 
 class HarnessError(Exception):
     """Unknown or broken harness (SPEC item 5.2)."""
@@ -42,7 +45,7 @@ class Harness(abc.ABC):
         The default changes nothing; a harness whose agent reads a
         different front matter or file layout overrides it.
         """
-        return None
+        return
 
     def memory_file(self) -> str | None:
         """The memory file this agent reads beside a skill, or None (audit 4.1.4).
@@ -92,11 +95,10 @@ class ClaudeCodeHarness(Harness):
         return self._home() / ".claude"
 
 
-HARNESS_REGISTRY: dict[str, Harness] = {
+HARNESS_REGISTRY.update({
     VibeHarness.name: VibeHarness(),
     ClaudeCodeHarness.name: ClaudeCodeHarness(),
-}
-FALLBACK_HARNESS = VibeHarness.name  # the default when nothing is detected
+})
 
 
 def lookup(name: str) -> Harness:
