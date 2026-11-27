@@ -12,8 +12,12 @@ practitioner has, as opposed to abstract theory (`episteme`).
 
 ```bash
 pipx install phronesis       # or: pip install phronesis
-phronesis                    # list every bundled skill
+phronesis                    # the usage block; `phronesis catalog` lists the skills
 ```
+
+Requirements: Python 3.11.4 or newer (the tar data filter needs it), and
+`git` on `PATH` for skills and sources that come from a git repository.
+On Windows, `source edit` opens Notepad when no editor is set.
 
 ## Command line
 
@@ -23,20 +27,36 @@ tables show an `id` and a `source` column; bundled skills have the id
 
 ```text
 phronesis                     usage block, apt style (version and the verbs)
-phronesis catalog             list every bundled (builtin) skill
+phronesis catalog             list every skill of every registered source
 phronesis search <regex>      case-insensitive regex over name, id, description, category
 phronesis show <skill>        one skill card plus an install hint
-phronesis install <skill>     install globally (~/.vibe/skills; --project for .vibe/skills);
-                              the word is a name or an id (builtin.memory), --source picks
-                              the origin source (builtin only, for now)
+phronesis install <skill>     install globally; --project for the project scope;
+                              the word is an id (acme.parser) or a name that one
+                              source holds; --source picks the origin source;
+                              --harness vibe|claude-code|all picks the target
 phronesis uninstall <skill>   remove it again (--project for the project scope)
 phronesis update [skill]      update every installed skill, or just one
 phronesis list                list every installation, tracked or untracked
-phronesis source add <ref>    register a source feed (path, URL, or builtin://)
+phronesis verify              check installed files against the recorded hashes
+phronesis outdated            compare installed versions with the origins
+phronesis export <file>       write the installed set as a lock file (- for stdout)
+phronesis import <file>       install the set a lock file records
+phronesis source add <ref>    register a source feed (path, URL, or repo)
+phronesis source list         list the registered sources and cache ages
+phronesis source update       re-read every source from its origin
+phronesis source remove <name>  unregister a source (installed skills stay)
 phronesis source edit         open the sources file in your $VISUAL / $EDITOR
 phronesis --init              register tab completion (bash)
 ```
 
+- Global flags: `--offline` reads only cached feeds and checkouts
+  (no network); `--json` prints `catalog`, `search`, `list`, `verify`,
+  `outdated`, and `source list` as JSON; `-y` / `--yes` confirms the
+  plan but fails on any protected-file conflict instead of choosing.
+  `verify` exits 1 when an install is missing or modified.
+- Harnesses: `vibe` (`~/.vibe/skills`) and `claude-code`
+  (`~/.claude/skills`). With no `--harness`, phronesis uses the first
+  one whose config directory exists on this machine, else `vibe`.
 - `install` and `update` print a colored draft (names green, proposed
   versions yellow, an installed version bright blue), then one
   `proceed? [Y/n]` question (the default is yes); `-f` / `--force`
@@ -136,7 +156,8 @@ and install with `phronesis install nolivaldez.linux-server-hardening`.
   with front-matter support; `md013` (line length) and `md033` (inline
   HTML) are ignored, and md025 treats front-matter `title` keys as
   headings off, so skills with a `title` plus one `#` stay clean
-- **pytest** — the suite in `test/` with 75 percent coverage floor
+- **pytest** — the suite in `test/`: 90 percent coverage for the package,
+  and 90 percent for `cli.py` and `sources.py` on their own
 
 Run all checks:
 

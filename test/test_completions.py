@@ -13,7 +13,7 @@ from phronesis import registry
 
 
 def test_harness_completer_lists_registered():
-    assert completions.harness_completer("") == ["vibe"]
+    assert completions.harness_completer("") == ["claude-code", "vibe"]
 
 
 def test_source_completer_lists_registered(tmp_path, monkeypatch):
@@ -47,7 +47,7 @@ def test_source_sub_verbs_are_choices():
     parser = cli.build_parser()
     source = parser._subparsers._group_actions[0].choices["source"]
     subs = source._subparsers._group_actions[0].choices
-    assert sorted(subs) == ["add", "edit"]
+    assert sorted(subs) == ["add", "edit", "list", "remove", "update"]
 
 
 def test_no_skill_argument_carries_a_completer():
@@ -68,4 +68,4 @@ def test_harness_argument_keeps_its_completer():
 
 def test_skill_names_are_not_completion_candidates():
     assert not hasattr(completions, "skill_completer")
-    assert hasattr(registry, "SKILLS")
+    assert not hasattr(registry, "SKILLS")  # no import-time scan (audit 2.5)

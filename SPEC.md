@@ -17,10 +17,11 @@ behavior changes, then change the code and the tests to match.
 - [8. State file](#8-state-file)
 - [9. Quality gates](#9-quality-gates)
 - [10. Packaging](#10-packaging)
-- [11. Implementation plan](#11-implementation-plan)
+- [11. Retired](#11-retired)
 - [12. Release](#12-release)
 - [13. Tab-completion init](#13-tab-completion-init)
-- [14. Sources](#14-sources-planned---not-implemented)
+- [14. Sources](#14-sources)
+- [15. Caches, locks, and limits](#15-caches-locks-and-limits)
 
 <!-- toc-end -->
 
@@ -42,8 +43,15 @@ phronesis install <skill>     install the skill globally
 phronesis uninstall <skill>   remove the skill again
 phronesis update [skill]      update every installed skill, or one
 phronesis list                list every installed skill, tracked or not
-phronesis source add <ref>    add a source feed (SPEC section 14, planned)
+phronesis source add <ref>    add a source feed (SPEC section 14)
+phronesis source list         list the registered sources
+phronesis source update       re-read every source from its origin
+phronesis source remove <name> unregister a source (installed skills stay)
 phronesis source edit         edit the sources file in your editor
+phronesis verify              check installed files against the state
+phronesis outdated            compare installed versions with the origins
+phronesis export <file>       write the installed set as a lock file
+phronesis import <file>       install the set a lock file records
 phronesis --init              register tab completion (section 13)
 ```
 
@@ -100,19 +108,21 @@ phronesis/
   subcommand verb followed by its arguments; the `source` verb
   nests one level deeper (SPEC item 3.1.2). Available verbs:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `source`. A bare `phronesis` with no verb prints
+  `list`, `verify`, `outdated`, `export`, `import`, `source`. A bare
+  `phronesis` with no verb prints
   the apt-style usage block and exits 0 (SPEC item 3.10); the
   catalog listing lives in the `catalog` verb (SPEC item 3.1.1).
   Any other first word is an unknown command: exit 2 with the
   known verbs on stderr.
+  - **3.1.1** `phronesis catalog` lists every skill of every
+    registered source (SPEC item 14.4) with the SPEC item 3.3 table;
+    it takes no arguments.
   - **3.1.2** `phronesis source <sub>` manages the source feeds
     (the winget `winget source ...` grammar): `source add <ref>`
-    (SPEC item 14.6, planned) and `source edit` (SPEC item 14.8,
-    shipped). The flat 0.9.x forms `edit-source` and `add-source`
+    (SPEC item 14.6), `source list`, `source update`, `source remove`
+    (SPEC item 14.10), and `source edit` (SPEC item 14.8). The flat 0.9.x forms `edit-source` and `add-source`
     are retired, and like the SPEC item 3.2 flag forms not
     aliases: they exit 2 as unknown commands.
-  - **3.1.1** `phronesis catalog` lists every bundled (builtin)
-    skill with the SPEC item 3.3 table; it takes no arguments.
 - **3.2** The old flag forms (`<skill> --install`, `--update`,
   `--uninstall`, `-l` / `--list`, bare `<category>` filtering) were
   removed with the package-manager refactor and are not aliases:
@@ -156,7 +166,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 ```
 
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
-  over each bundled skill's concatenated name, id, description,
+  over each skill of every registered source, its concatenated name, id, description,
   and category; the matches render as the SPEC item 3.3 table. Without
   a pattern, every bundled skill matches (same as `catalog`).
   An invalid regex exits 2 with the compile error in the message.
@@ -183,9 +193,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   its values).
   - **3.8.1** Skill names are deliberately not completed on any
     argument: the catalog can grow large once sources exist (SPEC
-    section 14), and `search` is the discovery path (owner request
-    2026-11-20). Typing `<verb><TAB>` completes verbs and flags
-    only.
+    section 14), and `search` is the discovery path. Typing
+    `<verb><TAB>` completes verbs and flags only.
+  - **3.8.2** The `--source` flag of `install` (SPEC item 3.11.2)
+    completes the registered source names.
 - **3.9** `phronesis list` (SPEC items 6.16 to 6.17) prints one row
   per installation; its table reuses the SPEC item 3.3 columns,
   and the line under each row is the installed skill directory
@@ -198,12 +209,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `Most used verbs:` followed by one indented line per verb in
   grammar order, each `<verb> - <one-line summary>`:
   `catalog`, `search`, `show`, `install`, `uninstall`, `update`,
-  `list`, `source`. The block ends with the
+  `list`, `verify`, `outdated`, `export`, `import`, `source`. The block
+  ends with the
   `phronesis <verb> --help` hint and the `phronesis --init` tab
   completion hint. The text is plain (no colors).
-  - **3.8.2** The `--source` flag of `install` (SPEC item 3.11.2)
-    completes the registered source names; until SPEC section 14
-    ships the only candidate is `builtin`.
 - **3.11** `install` takes one skill word and an optional
   source: `install <id-or-name> [--source <source>]`. The id
   identifies the skill; the source names its origin, and the two
@@ -238,15 +247,15 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   required keys `name`, `version`, `description`, `category`.
 - **4.3** `name` equals the directory name; `version` is `x.y.z`;
   `category` is a lowercase kebab label `^[a-z][a-z0-9-]*$`.
-- **4.4** The registry loads every bundled skill at import time by
-  scanning `phronesis._skills/*/SKILL.md` through
-  `importlib.resources` and parsing the front matter; a malformed
-  skill raises at import, so tests and CI catch it immediately.
-- **4.5** Skills cached in `SKILLS: dict[str, Skill]` keyed by name;
-  `Skill` carries name, version, description, category, and the source
-  directory path.
-- **4.6** Every category in use is offered by completion and by the
-  `<category>` word (SPEC items 3.1, 3.8).
+- **4.4** The bundle is not scanned at import. `registry.load_skills()`
+  scans `phronesis._skills/*/SKILL.md` through `importlib.resources`
+  when a caller asks, and a malformed skill raises there, so one bad
+  file cannot break every command (audit item 2.5).
+- **4.5** `load_skills()` returns `dict[str, Skill]` keyed by name;
+  `Skill` carries name, version, description, category, the source
+  directory path, and `commit`, the git commit a git install resolved to.
+- **4.6** Retired: the import-time category index is gone;
+  `registry.categories()` scans on demand (audit item 2.5).
 - **4.7** Every bundled skill ships a `MEMORIES.md` memory template
   beside its `SKILL.md` (the pattern of the `memory` skill, with the
   skill's name substituted). The installed `MEMORIES.md` is maintained
@@ -271,8 +280,9 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **5.2** `HARNESS_REGISTRY: dict[str, Harness]` maps names to instances;
   `--harness <name>` picks from it. Unknown harness exits 2 with the
   available names on stderr.
-- **5.3** `--harness` defaults to `vibe`; the default can change when
-  more harnesses arrive, never silently in a patch release.
+- **5.3** `--harness` defaults to the first harness detected on the
+  machine (SPEC item 5.6), else `vibe`; `--harness all` targets every
+  registered harness. The default changes only in a minor release.
 - **5.4** The `vibe` harness targets Mistral Vibe:
   - **5.4.1** `global_dir()` is `~/.vibe/skills`.
   - **5.4.2** `project_dir(cwd)` is `<cwd>/.vibe/skills`.
@@ -281,6 +291,11 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
     the project's `.vibe/skills`.
 - **5.5** A new harness adds one class and one `HARNESS_REGISTRY` entry;
   the CLI, table, tests, and state file do not change.
+- **5.6** Detection: `detect()` is true when the agent's own config
+  directory exists (`~/.vibe` for vibe, `~/.claude` for claude-code).
+- **5.7** The `claude-code` harness targets Claude Code:
+  `global_dir()` is `~/.claude/skills`, `project_dir(cwd)` is
+  `<cwd>/.claude/skills`, and skills install as `<dir>/<name>/SKILL.md`.
 
 ## 6. Install and project
 
@@ -346,7 +361,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   directory, and prints `kept <relpath> -> <path>` after the
   removal line; `overwrite` removes the whole tree with the
   protected files in it. An install with no recorded patterns -
-  untracked installs and state entries written before 0.16.0 -
+  untracked installs and schema 1 state entries -
   has nothing protected and removes whole. A kept directory
   reinstalls cleanly and dies on the next `overwrite` answer,
   or by hand.
@@ -388,8 +403,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   scope that saw it first (global), and cannot produce a duplicate
   row.
 - **6.17** The `source` column: the recorded source of the state
-  entry (SPEC item 14.5; `builtin` for legacy entries recorded
-  before 0.11.0), `unknown` for a tracked entry whose skill is in
+  entry (SPEC item 14.5; `builtin` for legacy entries), `unknown` for a tracked entry whose skill is in
   no registered feed, `untracked` for an install found on disk
   with no state entry. The catalog tables (`catalog`, `search`,
   `show`) show each entry's feed name.
@@ -439,8 +453,13 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   (SPEC item 6.8).
 - **7.7** A copy also heals legacy state: a nested
   `<name>/<name>/` directory left inside the skill target by a
-  pre-0.3.0 update that nested its copy is removed on the next
+  older update that nested its copy is removed on the next
   install or update of that skill.
+- **7.8** When the state file records entries but none names a
+  bundled skill, `phronesis update` prints the SPEC item 7.4 warnings, then
+  `nothing to update`, and exits 0 without prompting: there is no
+  plan to confirm.
+
 - **7.9** An entry whose recorded version equals the live version
   of its fetched skill, with its installed file present, prints
   `<name> <version> is already up to date (<harness>, <scope>)`
@@ -448,10 +467,6 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   never copied and never asked about. When no entry remains to
   update or reinstall, the run prints `nothing to update` (the
   SPEC item 7.8 wording) and exits 0 without prompting.
-- **7.8** When the state file records entries but none names a
-  bundled skill, `phronesis update` prints the SPEC item 7.4 warnings, then
-  `nothing to update`, and exits 0 without prompting: there is no
-  plan to confirm.
 
 ## 8. State file
 
@@ -462,8 +477,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   tests and unusual setups.
 - **8.2** The file is a JSON object holding a `skills` list; each
   entry has `name`, `version`, `harness`, `scope`, `path`, and
-  `installed` (an ISO date), plus (since 0.11.0) the `source`
-  feed name and the `id`, and (since 0.16.0) the `protected`
+  `installed` (an ISO date), plus the `source`
+  feed name and the `id`, and the `protected`
   pattern list copied from the feed entry (SPEC item 14.2.1) -
   the uninstall guard runs on the recorded patterns, not on
   any hardcoded name (SPEC item 6.9):
@@ -505,7 +520,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   SPEC item 4.3 formats on every `skill/<name>/SKILL.md`, and fails
   when a skill directory lacks `MEMORIES.md` (SPEC item 4.7).
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
-  coverage over the `phronesis` package and fails under 75 percent.
+  coverage over the `phronesis` package and fails under 90 percent in
+  total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).
 - **9.5** `requirements.txt` pins the check dependencies and the test
   dependencies; the runtime dependencies live in `pyproject.toml`
   (SPEC item 10.2).
@@ -528,20 +544,11 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   `python -m pip install -e .` and the CLI stays identical to the
   installed one.
 
-## 11. Implementation plan
+## 11. Retired
 
-- **11.1** `registry.py` first: front matter parsing, `Skill`, and the
-  SKILLS scan; unit tested alone.
-- **11.2** `state.py`: the JSON load, save, and record logic with
-  roundtrip tests.
-- **11.3** `harnesses.py`: the interface and the vibe harness, tested
-  against empty temporary home and project directories.
-- **11.4** `formatting.py` and `completions.py`: the table rendering
-  and the completion candidate functions, tested as pure functions.
-- **11.5** `cli.py` last: parser, dispatch, install, and update wiring
-  the parts above; end to end tests through `main(argv)`.
-- **11.6** The implementation order is bottom up so every layer has a
-  test before its consumer exists.
+- **11.1** The implementation order that stood here moved to
+  CONTRIBUTING.md: it describes how the code was built, while this
+  SPEC describes behavior only (audit item 5.2.3).
 
 ## 12. Release
 
@@ -576,8 +583,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   (daedalus SPEC item 9.8 practice).
 - **12.7** The README that ships must use absolute links to the
   repository web UI: PyPI resolves relative links against the
-  project page and they break (`pypi.org/project/phronesis/<v>/...`),
-  found at 0.1.0. Links target `src/branch/master` on the repository
+  project page and they break (`pypi.org/project/phronesis/<v>/...`).
+  Links target `src/branch/master` on the repository
   server; markdown anchors (`#...`) stay relative and keep working.
 - **12.8** `MANIFEST.in` ships `skill/` in the sdist; the wheel
   carries the skills as `phronesis._skills` package data (SPEC item
@@ -638,15 +645,14 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
   block, SPEC item 13.4 target). No package installs, no system
   files.
 
-## 14. Sources (planned - not implemented)
+## 14. Sources
 
-This section shipped with 0.11.0 (2026-11-20, owner request):
-one uniform source-feed pipeline serves every verb, builtin
+One uniform source-feed pipeline serves every verb, builtin
 included (the winget model, where the community repository is
-itself just a source the client can remove). `source remove`
-(SPEC item 14.6) stays planned, and feed entries may not carry a
-`version` key (14.2.1). Everything else described here is real
-behavior with tests.
+itself just a source the client can remove). `source list`,
+`update`, and `remove` (SPEC item 14.10) ship with it, and feed entries may
+not carry a `version` key (14.2.1). Everything described here is
+implemented and tested.
 
 - **14.1** One pipeline: every skill comes from a source feed.
   phronesis never reads the packaged `phronesis._skills` tree
@@ -660,7 +666,7 @@ behavior with tests.
   Registered sources live in `sources.json` under the phronesis
   config directory (SPEC item 8.1):
   - **14.1.1** Default content, materialized by `source edit`
-    when it creates the file (since 0.11.0):
+    when it creates the file:
     `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
   - **14.1.2** A source `ref` is one of:
     `builtin://` (reserved: the packaged builtin feed); an
@@ -680,7 +686,7 @@ behavior with tests.
 - **14.2** The standard feed document: one JSON file per
   source, named `phronesis_feed.json` when a source names no
   file (a bare repository or directory ref, SPEC item 14.1.2).
-  No version key exists in a feed (owner decision 2026-11-20): the
+  No version key exists in a feed: the
   version is read live from the fetched `SKILL.md` at
   install/update time, so it can never go stale - winget's index
   instead carries `PackageVersion` per manifest version, at the
@@ -733,7 +739,11 @@ behavior with tests.
     matches at least one pattern; anything else in the fetched
     tree stays behind. Paths inside `.git` never install, and
     no pattern may exclude `SKILL.md` - such a fetch refuses
-    rather than install a broken skill. A `version` key MUST NOT appear: an entry that
+    rather than install a broken skill. An element of `files` may instead
+    be `{"pattern": "<glob>", "protected": true}`: the pattern is also a
+    whitelist pattern, and the files it matches are protected (SPEC items
+    6.8, 6.9); no protected pattern may match `SKILL.md`. A `version` key
+    MUST NOT appear: an entry that
     carries one is skipped for the run with a stderr warning - the
     live `SKILL.md` is the only version source. Unknown keys are
     ignored, so feeds may grow.
@@ -751,7 +761,8 @@ behavior with tests.
       after the download, a mismatch aborts with nothing written),
       the archive is extracted refusing absolute paths, `..`, and
       symlink escapes; the archive root - or `subdir` when the
-      entry gives one - must hold the `SKILL.md`.
+      entry gives one - must hold the `SKILL.md`. The download is capped and times out
+      (SPEC item 15.4).
     - **14.2.2.3** `git`: `url` plus an optional `ref`, a tag or
       a full commit hash; an explicit ref materializes exactly
       that pinned tree (saved ref checked out git-way), and the
@@ -759,8 +770,9 @@ behavior with tests.
       `ref` the resolution order is: the `latest` tag when the
       repository has one, else the `stable` tag, else the
       repository's default branch (`main` or `master`) - the
-      owner's roller-tag convention, fetch-fresh per run
-      (owner request 2026-11-20).
+      owner's roller-tag convention. A checkout is reused for 24 hours
+      unless the run refreshes (SPEC item 15.1); the URL must be https
+      (SPEC item 15.5).
   - **14.2.3** Whatever the type, the fetched skill must pass the
     strict front matter contract (SPEC items 4.2, 4.3) before
     anything is installed, and its `name` must equal the entry's
@@ -771,8 +783,8 @@ behavior with tests.
 - **14.3** Every `search`, `install`, `show`, and `update` run
   loads `sources.json` first (defaulting to SPEC item 14.1.1
   when missing or empty) and reads every registered feed - a URL
-  feed is downloaded into the `cache/` directory under the
-  config home, overwritten on every fetch; a path feed is read from disk; `builtin://`
+  feed is cached in the `cache/` directory under the config home for
+  24 hours (SPEC item 15.1); a path feed is read from disk; `builtin://`
   resolves to the packaged feed. A source that cannot be read or
   does not parse produces a stderr warning and is skipped for that
   run; the exit code stays 0 unless no source survives (exit 2).
@@ -790,7 +802,8 @@ behavior with tests.
 - **14.5** A skill installed from a source records `source` and
   `id` in its state entry (SPEC item 8.2 gains both keys); the
   list table and `update` use the recorded source, and re-fetch
-  from that source's feed on update. An installed skill whose
+  from that source's feed on update. `update` resolves the recorded
+  `id` first (SPEC item 15.10). An installed skill whose
   source vanished shows `unknown` (SPEC item 6.17) and update
   keeps it as is (SPEC item 7.4).
 - **14.6** `phronesis source add <path-or-url>` validates that
@@ -801,22 +814,19 @@ behavior with tests.
   but stores the reference, and prints the source name. The
   feed's own `source` key names the registered row; a name
   that is already registered exits 2 with
-  `source '<name>' is already registered`. A `source remove`
-  counterpart is planned. Removal of a source never uninstalls
+  `source '<name>' is already registered`. `source remove` is the
+  counterpart (SPEC item 14.10). Removal of a source never uninstalls
   the skills that came from it.
 - **14.7** Autotest gains a drift check: the packaged builtin feed
   lists exactly the `skill/` directories of the checkout, with
   matching names, categories, descriptions, and ids
   `builtin.<name>`; a bundled skill without a feed row, or a feed
   row without a skill, fails the gate (SPEC section 9).
-- **14.8** `phronesis source edit` (shipped 0.9.0 as the flat
-  `edit-source`, retired 0.10.0 per SPEC item 3.1.2) opens the
-  sources file in the
-  user's editor: `$VISUAL`, else `$EDITOR`, else `vi`; the editor
+- **14.8** `phronesis source edit` opens the sources file in the
+  user's editor: `$VISUAL`, else `$EDITOR`, else `vi` (`notepad` on Windows); the editor
   command may carry arguments and is split on whitespace, the
   file path appended. The run creates `sources.json` when it does
-  not exist (materializing the SPEC item 14.1.1 default since
-  0.11.0; 0.9.x and 0.10.x created `{"sources": []}` instead),
+  not exist (materializing the SPEC item 14.1.1 default),
   or replaces such an old empty placeholder with the default,
   then launches the editor and exits with
   the editor's exit code; an editor that cannot launch exits 2.
@@ -826,3 +836,83 @@ behavior with tests.
   sources). `sha256` pins downloads, `ref` pins git trees, and
   phronesis itself never executes anything from a feed; the user
   still decides which sources to register.
+
+- **14.10** `phronesis source list [--json]` prints each registered
+  source with its ref and how old its cached copy is; `source update`
+  re-reads every registered feed from its origin and reports how many
+  sources it refreshed; `source remove <name>` unregisters a source and
+  never uninstalls what it provided (the installed skills stay, and
+  `update` reports them as in no registered source). Each write to
+  `sources.json` runs under the lock and replaces the file atomically
+  (SPEC item 15.6).
+- **14.11** Feed entries are read in the registration order given by
+  `sources.json`; a broken source is skipped with a stderr warning and
+  the run continues with the rest (SPEC item 14.3).
+
+## 15. Caches, locks, and limits
+
+- **15.1** Remote feeds and git checkouts are cached under `cache/`
+  in the config home. A cached copy younger than 24 hours serves the
+  read verbs (`catalog`, `search`, `show`, `list`, `install`); `update`,
+  `outdated`, `import`, and `source update` refresh from the origin;
+  a cache that is stale but cannot be refreshed is used with a warning.
+- **15.2** `--offline` never touches the network: a remote feed or
+  checkout missing from the cache is a warning for a read verb (its
+  source is skipped) and an error for an install, update, or import.
+- **15.3** Downloads stream to a unique temp name beside their target
+  and are renamed into place only when complete, so two runs never
+  share a half-written file (audit item 2.3.3). Archives are cached
+  under their sha256, and a cached archive is reused only after its
+  hash matches again.
+- **15.4** Limits, each an error that installs nothing: a 20-second
+  read timeout per network read; 200 MB per download; 10,000 members
+  and 500 MB of extracted bytes per archive (audit item 2.6).
+- **15.5** Git URL policy: `https://` is always allowed. `file://` and
+  local paths need `PHRONESIS_ALLOW_LOCAL_GIT=1`. A URL or ref that
+  starts with `-` is refused, and `ssh://`, `git@`, and `http://`
+  URLs are refused. Git runs with terminal prompts off and only the
+  allowed transports; clones are blob-less (`--filter=blob:none`);
+  and the URL follows a `--` separator (audit item 3.2).
+- **15.6** Atomic state. `installed.json` and `sources.json` are written
+  to a temp file that is then renamed over the old one. Every
+  read-modify-write runs under an exclusive lock on `installed.lock`
+  beside them, and each installed skill is recorded as soon as it lands,
+  so an interruption keeps the rest (audit items 2.2.3, 2.3).
+- **15.7** Staged install: the new tree is built beside the target,
+  protected files are carried over (SPEC items 6.8, 6.9), and the
+  directory is renamed into place. A failed rename puts the old tree
+  back, so the target is never a mix of two versions (audit item 2.2).
+- **15.8** State schema 2. The file carries `"schema": 2`. Each entry
+  adds `id`, `files` (relative path to sha256 for every installed
+  file), `content_sha256` (a digest of `files`), and `resolved_commit`
+  for git installs. Schema 1 files still load; a file with a newer
+  schema is refused with exit 2 (audit item 3.1).
+- **15.9** `phronesis verify` recomputes the hashes of each install and
+  reports `ok`, `modified` (naming the changed files), `missing`, or
+  `unverified` (a schema 1 entry: run `update` once). Protected files
+  are not counted as modified. Exit 1 when any install is `missing` or
+  `modified`. `update` and `install` print local edits they would
+  overwrite before the confirmation (audit items 3.1.3, 3.4).
+- **15.10** A name holds one id per harness and scope. `install`
+  refuses a name that is already installed from a different id, and
+  `update` resolves each installation by its recorded id, falling back
+  to its name (audit items 2.4.2, 2.4.3).
+- **15.11** Lock files. `phronesis export <file>` (or `-`) writes
+  `{"kind": "phronesis-lock", "schema": 2, "skills": [...]}` with
+  each installation's `id`, `version`, `source`, `harness`, `scope`,
+  `content_sha256`, and `resolved_commit`. `phronesis import <file>`
+  installs each row by its id from its source, and refuses a row whose
+  git commit no longer matches its pin (audit item 4.4.4).
+- **15.12** `--json` prints `catalog`, `search`, `list`, `verify`,
+  `outdated`, and `source list` as JSON arrays of rows. The data
+  shapes are in the JSON Schemas under `schemas/`.
+- **15.13** Exit codes: 0 for success and for nothing to do; 1 when
+  `verify` finds a missing or modified install; 2 for a usage error or
+  a refused operation (every `phronesis: ...` message on stderr); 3
+  when `--init` cannot find `register-python-argcomplete`.
+- **15.14** `-f` and `-y` both confirm the plan. `-f` keeps a differing
+  protected file as it is; `-y` refuses to choose, so a protected
+  conflict exits 2 with nothing decided for that file (audit item 4.4.5).
+- **15.15** Coverage floors, enforced by `autotest.py` (SPEC item 9.4):
+  90 percent for the `phronesis` package in total, and 90 percent for
+  `cli.py` and for `sources.py` on their own (audit item 5.2.5).

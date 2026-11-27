@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phronesis"
-version = "0.16.0"
+version = "0.17.0"
 description = "A chest of skills: list them, install them into an agent harness (vibe, ...)"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11.4"  # tarfile data filter (audit 4.3.2)
 dependencies = ["pyyaml>=6.0", "argcomplete>=3.3"]
 
 [project.scripts]

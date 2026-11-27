@@ -1,5 +1,6 @@
 """phronesis command line: catalog, search, install, update, uninstall,
-list, and shell init (SPEC sections 3 to 14).
+list, verify, outdated, export, import, source, and shell init (SPEC
+sections 3 to 14).
 
 Parsed with argparse; completion via argcomplete; every observable
 behavior is stated in SPEC.md sections 3 to 7 and 13.
@@ -18,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 try:  # SPEC item 1.5: completion is optional and never breaks the CLI
     from argcomplete import autocomplete as _autocomplete
@@ -42,25 +44,36 @@ PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
                  "search runs a regex over the catalog; show prints one "
                  "skill card; install drafts, confirms, and installs a "
                  "skill by name or id (--project scopes it, --source "
-                 "picks the origin source); uninstall removes it "
-                 "again; update refreshes every installed skill or one; "
-                 "list shows every installation, tracked or not; "
-                 "`source add` adds a source feed (planned, exits 2); "
-                 "`source edit` opens the sources file in your editor. "
+                 "picks the origin source, --harness all targets every "
+                 "harness); uninstall removes it again; update refreshes "
+                 "every installed skill or one; list shows every "
+                 "installation; verify checks installed files against "
+                 "the state; outdated compares with the origins; export "
+                 "and import write and read a lock file; source add, "
+                 "list, update, remove, and edit manage the feeds. "
                  "install and update print a draft and ask [Y/n] unless "
-                 "-f / --force is passed. phronesis --init registers "
-                 "tab completion.")
+                 "-f / --force is passed (-y / --yes confirms but fails "
+                 "on any protected-file conflict). --offline uses only "
+                 "cached feeds and checkouts; --json prints lists as "
+                 "JSON. phronesis --init registers tab completion.")
 
 USAGE_VERBS = (
-    ("catalog", "list every bundled (builtin) skill"),
+    ("catalog", "list every skill in the registered sources"),
     ("search", "search skills by a regex over name, id, description, category"),
     ("show", "show one skill card and the install hint"),
     ("install", "install a skill by name or id (globally, or in the project)"),
     ("uninstall", "remove an installed skill"),
     ("update", "update every installed skill, or one"),
     ("list", "list every installation, tracked or untracked"),
-    ("source", "manage source feeds: add (planned), edit (open $EDITOR)"),
+    ("verify", "check installed files against the recorded hashes"),
+    ("outdated", "compare installed versions with the origins"),
+    ("export", "write the installed set as a lock file"),
+    ("import", "install the set a lock file records"),
+    ("source", "manage source feeds: add, list, update, remove, edit"),
 )
+
+EXIT_PROBLEMS = 1  # verify found modified or missing installs (SPEC 3.7)
+COLUMNS = ("name", "id", "version", "harness", "scope", "path")
 
 
 class UsageError(Exception):
@@ -73,6 +86,20 @@ class PhronesisParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         """argparse would exit(2); return the message through main instead."""
         raise UsageError(message)
+
+
+def _offline_parent() -> argparse.ArgumentParser:
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument("--offline", action="store_true",
+                        help="use only cached feeds and checkouts; no network")
+    return parent
+
+
+def _json_parent() -> argparse.ArgumentParser:
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument("--json", action="store_true",
+                        help="print the rows as JSON")
+    return parent
 
 
 def build_parser() -> PhronesisParser:
@@ -90,56 +117,87 @@ def build_parser() -> PhronesisParser:
                         help="with --init: the target file (default ~/.bashrc)")
     parser.add_argument("--dry-run", action="store_true",
                         help="with --init: print the hook block, change nothing")
+    offline = _offline_parent()
+    as_json = _json_parent()
+    harness_names = sorted(harnesses.HARNESS_REGISTRY) + ["all"]
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
 
-    verbs.add_parser("catalog",
-                     help="list every bundled (builtin) skill")
-    search = verbs.add_parser("search",
-                              help="regex search over the bundled skills")
+    verbs.add_parser("catalog", parents=[offline, as_json],
+                     help="list every skill in the registered sources")
+    search = verbs.add_parser("search", parents=[offline, as_json],
+                              help="regex search over the registered sources")
     search.add_argument("pattern", nargs="?", default=None,
                         help="a regex over name, id, description, category")
-    show = verbs.add_parser("show", help="one skill card and an install hint")
+    show = verbs.add_parser("show", parents=[offline],
+                            help="one skill card and an install hint")
     show.add_argument("skill", metavar="<skill>")
-    install = verbs.add_parser("install", help="draft, confirm, install a skill")
+    install = verbs.add_parser("install", parents=[offline],
+                               help="draft, confirm, install a skill")
     install.add_argument("skill", metavar="<skill>")
     install.add_argument("-f", "--force", action="store_true",
                          help="run the plan without the confirmation")
+    install.add_argument("-y", "--yes", action="store_true",
+                         help="confirm, but fail on any protected-file conflict")
     install.add_argument("--project", action="store_true",
                          help="install in the project only")
     install.add_argument("--source", metavar="<source>", default=None,
                          help="install from this registered source name "
                               "(SPEC item 3.11.2)"
                          ).completer = completions.source_completer
-    harness_action = install.add_argument("--harness", metavar="<name>",
-                                          default="vibe",
-                                          choices=sorted(
-                                              harnesses.HARNESS_REGISTRY),
-                                          help="target harness (default: vibe)")
+    install.add_argument("--harness", metavar="<name>", default=None,
+                         choices=harness_names,
+                         help="target harness, or 'all' (default: the first "
+                              "harness detected on this machine, else vibe)"
+                         ).completer = completions.harness_completer
     uninstall = verbs.add_parser("uninstall", help="remove an installed skill")
     uninstall.add_argument("skill", metavar="<skill>")
     uninstall.add_argument("--project", action="store_true",
                            help="remove from the project scope")
-    uninstall.add_argument("--harness", metavar="<name>", default="vibe",
+    uninstall.add_argument("--harness", metavar="<name>", default=None,
                            choices=sorted(harnesses.HARNESS_REGISTRY),
-                           help="target harness (default: vibe)"
+                           help="target harness (default: detected or vibe)"
                            ).completer = completions.harness_completer
-    update = verbs.add_parser("update", help="update every installed skill, or one")
+    update = verbs.add_parser("update", parents=[offline],
+                              help="update every installed skill, or one")
     update.add_argument("skill", nargs="?", default=None, metavar="<skill>",
                         help="limit the update to this skill")
     update.add_argument("-f", "--force", action="store_true",
                         help="run the plan without the confirmation")
-    verbs.add_parser("list", help="list every installation, tracked or not")
+    update.add_argument("-y", "--yes", action="store_true",
+                        help="confirm, but fail on any protected-file conflict")
+    verbs.add_parser("list", parents=[offline, as_json],
+                     help="list every installation, tracked or untracked")
+    verbs.add_parser("verify", parents=[as_json],
+                     help="check installed files against the recorded hashes")
+    verbs.add_parser("outdated", parents=[offline, as_json],
+                     help="compare installed versions with the origins")
+    export = verbs.add_parser("export", help="write the installed set as a lock file")
+    export.add_argument("file", metavar="<file>",
+                        help="the lock file to write, or - for stdout")
+    import_ = verbs.add_parser("import", parents=[offline],
+                               help="install the set a lock file records")
+    import_.add_argument("file", metavar="<file>", help="the lock file to read")
+    import_.add_argument("-f", "--force", action="store_true",
+                         help="run the plan without the confirmation")
+    import_.add_argument("-y", "--yes", action="store_true",
+                         help="confirm, but fail on any protected-file conflict")
     source = verbs.add_parser("source",
                               help="manage source feeds (SPEC section 14)")
     source_subs = source.add_subparsers(dest="source_verb",
                                         metavar="<sub>")
     source_add = source_subs.add_parser(
-        "add", help="add a source feed (planned, not implemented)")
+        "add", help="add a source feed (SPEC section 14)")
     source_add.add_argument("ref", metavar="<path-or-url>",
                             help="path or URL of a source JSON feed")
+    source_subs.add_parser("list", parents=[as_json],
+                           help="list the registered sources and cache ages")
+    source_subs.add_parser(
+        "update", help="re-read every registered feed from its origin")
+    source_remove = source_subs.add_parser(
+        "remove", help="unregister a source (installed skills stay)")
+    source_remove.add_argument("name", metavar="<name>")
     source_subs.add_parser(
         "edit", help="edit the sources file in your $VISUAL / $EDITOR")
-    harness_action.completer = completions.harness_completer
     return parser
 
 
@@ -154,7 +212,7 @@ def resolve_entry(word: str, feeds: list[sources.Feed],
     if source is not None and not any(feed.name == source
                                       for feed in feeds):
         raise UsageError(f"unknown source {source!r}")  # SPEC 3.11.2
-    entry = sources.resolve(feeds, word, source)
+    entry = sources.resolve(feeds, word, source)  # may raise AmbiguousError
     if entry is not None:
         return entry
     candidates = {item.name for feed in feeds for item in feed.entries}
@@ -166,9 +224,9 @@ def resolve_entry(word: str, feeds: list[sources.Feed],
     raise UsageError(f"unknown skill {word!r}; {hint}")
 
 
-def feed_entries() -> list[sources.Entry]:
-    """The name-deduped catalog of every registered source (14.4)."""
-    return sources.catalog(sources.load_feeds())
+def feed_entries(offline: bool = False) -> list[sources.Entry]:
+    """Every entry of every registered source (SPEC item 14.4)."""
+    return sources.catalog(sources.load_feeds(offline=offline))
 
 
 def _relative(source_dir: pathlib.Path, path: pathlib.Path) -> str:
@@ -192,43 +250,89 @@ def _protected_paths(root: pathlib.Path, base: pathlib.Path,
     return sorted(set(matches))
 
 
+def local_edits(installed_dir: pathlib.Path, recorded: dict | None) -> list[str]:
+    """Files changed or added under an installed skill since its install,
+    protected files excluded (audit item 3.4). Empty without hashes."""
+    if not recorded or "files" not in recorded or not installed_dir.is_dir():
+        return []
+    protected = tuple(recorded.get("protected") or ())
+    current = state.tree_files(installed_dir)
+    recorded_files = recorded["files"]
+    edits = []
+    for relative in sorted(set(current) | set(recorded_files)):
+        if any(fnmatch.fnmatch(relative, pattern) for pattern in protected):
+            continue
+        if current.get(relative) != recorded_files.get(relative):
+            edits.append(relative)
+    return edits
+
+
 def copy_skill(skill: registry.Skill, target_dir: pathlib.Path,
-               force: bool = False, ask=None) -> pathlib.Path:
-    """Copy the fetched tree; protected files are add-only or
-    wipe-guarded by the skip-or-overwrite prompt (SPEC items 6.8, 6.18)."""
+               force: bool = False, ask=None, assume_yes: bool = False,
+               transform=None) -> pathlib.Path:
+    """Build the new tree beside the target, then swap it in (audit 2.2).
+
+    Protected files keep the local copy (add-only when it is missing;
+    a differing one prompts skip or overwrite, SPEC items 6.8, 6.18).
+    The new tree is staged next to the destination and renamed into
+    place, so an interruption leaves either the old or the new tree,
+    never a mix. Files a new version removed are gone with the old tree.
+    """
     if ask is None:
         ask = input
     destination = target_dir / skill.name
     target_dir.mkdir(parents=True, exist_ok=True)
+    staging = pathlib.Path(tempfile.mkdtemp(dir=target_dir,
+                                            prefix=f".{skill.name}.staging-"))
+    try:
+        staged = staging / skill.name
 
-    def ignore(directory, names):
-        skipped = set()
-        for name in names:
-            relative = _relative(skill.source_dir,
-                                 pathlib.Path(directory) / name)
-            if any(fnmatch.fnmatch(relative, pattern)
-                   for pattern in skill.protected):
-                skipped.add(name)
-        return skipped | {".git"}
+        def ignore(directory, names):
+            skipped = set()
+            for name in names:
+                relative = _relative(skill.source_dir,
+                                     pathlib.Path(directory) / name)
+                if any(fnmatch.fnmatch(relative, pattern)
+                       for pattern in skill.protected):
+                    skipped.add(name)
+            return skipped | {".git"}
 
-    shutil.copytree(skill.source_dir, destination, dirs_exist_ok=True,
-                    ignore=ignore)
-    protected = _protected_paths(skill.source_dir, skill.source_dir,
-                                 skill.protected)
-    for relative in protected:
-        incoming = skill.source_dir / relative
-        kept_file = destination / relative
-        if not kept_file.is_file():
-            kept_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(incoming, kept_file)  # add-only (SPEC item 6.8)
-        elif (kept_file.read_bytes() != incoming.read_bytes()
-                and prompt_skip_or_overwrite(
-                    f"{skill.name}: the incoming {relative} differs from "
-                    f"the kept one", force, ask)):
-            shutil.copy2(incoming, kept_file)
-    legacy = destination / skill.name  # nested copy from a pre-0.3.0 --update
-    if legacy.is_dir():
-        shutil.rmtree(legacy)
+        shutil.copytree(skill.source_dir, staged, ignore=ignore)
+        incoming_paths = _protected_paths(skill.source_dir, skill.source_dir,
+                                          skill.protected)
+        kept_paths = set(_protected_paths(destination, destination,
+                                          skill.protected)) \
+            if destination.is_dir() else set()
+        for relative in sorted(set(incoming_paths) | kept_paths):
+            out = staged / relative
+            out.parent.mkdir(parents=True, exist_ok=True)
+            incoming = skill.source_dir / relative
+            kept = destination / relative
+            if relative not in kept_paths:  # add-only (SPEC item 6.8)
+                shutil.copy2(incoming, out)
+                continue
+            if (relative in incoming_paths
+                    and kept.read_bytes() != incoming.read_bytes()
+                    and prompt_skip_or_overwrite(
+                        f"{skill.name}: the incoming {relative} differs from "
+                        f"the kept one", force, ask, assume_yes)):
+                shutil.copy2(incoming, out)
+            else:
+                shutil.copy2(kept, out)
+        if transform is not None:  # the harness may adjust its staged copy (audit 4.1.4)
+            transform(staged)
+        previous = None
+        if destination.exists() or destination.is_symlink():
+            previous = staging / "previous"
+            os.rename(destination, previous)
+        try:
+            os.rename(staged, destination)
+        except OSError:
+            if previous is not None:
+                os.rename(previous, destination)  # put the old tree back
+            raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return destination / "SKILL.md"
 
 
@@ -242,12 +346,20 @@ def installed_version(skill_md: pathlib.Path) -> str:
     return str(data["version"])
 
 
+def _find_recorded(entries: list[dict], name: str, harness: str, scope: str) -> dict | None:
+    return next((entry for entry in entries
+                 if (entry.get("name"), entry.get("harness"), entry.get("scope"))
+                 == (name, harness, scope)), None)
+
+
 def install_skills(skills, harness: harnesses.Harness, scope: str,
-                   force: bool, ask=None) -> int:
+                   force: bool, ask=None, assume_yes: bool = False) -> int:
     """Draft, confirm, then install or update the skills (SPEC section 6).
 
-    `skills` is the single selected skill wrapped in a list; the plan
-    loop stays name-ordered so a future bulk form would need no rework.
+    `skills` is the single selected skill wrapped in a list. A name
+    already installed from a different id is refused (audit 2.4.3);
+    local edits that an update would overwrite are shown in the draft
+    (audit 3.4).
     """
     if ask is None:
         ask = input
@@ -255,47 +367,58 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
         root = harness.global_dir()
     else:
         root = harness.project_dir(pathlib.Path.cwd())
-    rows = []  # (kind, line, skill, existing): kind install / update / uptodate
+    path = state.state_path()
+    recorded_entries = state.load(path)
+    rows = []  # (kind, line, skill, existing, edits)
     for skill in sorted(skills, key=lambda item: item.name):
         skill_md = root / skill.name / "SKILL.md"
         where = f"({harness.name}, {scope}) -> {skill_md}"
         name = colorize(skill.name, NAME_COLOR)
         version = colorize(skill.version, VERSION_COLOR)
+        recorded = _find_recorded(recorded_entries, skill.name, harness.name, scope)
+        if recorded is not None and recorded.get("id", skill.id) != skill.id:
+            raise UsageError(f"{skill.name!r} is already installed from "
+                             f"{recorded['id']!r} for {harness.name} in "
+                             f"{scope} scope; uninstall it first, the name "
+                             "cannot hold two ids (audit item 2.4.3)")
         if not skill_md.is_file():
             rows.append(("install", f"would install {name} {version} {where}",
-                         skill, None))
+                         skill, None, []))
             continue
         existing = installed_version(skill_md)
         if existing == skill.version:  # SPEC items 6.2, 6.13
             rows.append(("uptodate",
                          f"{name} {version} is already up to date "
-                         f"({harness.name}, {scope})", skill, existing))
+                         f"({harness.name}, {scope})", skill, existing, []))
             continue
         installed_colored = colorize(existing, CATEGORY_COLOR)
         rows.append(("update",
                      f"would update {name} {installed_colored} -> "
-                     f"{version} {where}", skill, existing))
-    for _kind, line, _skill, _existing in rows:
+                     f"{version} {where}", skill, existing,
+                     local_edits(skill_md.parent, recorded)))
+    for _kind, line, _skill, _existing, edits in rows:
         print(line)
+        if edits:
+            print(f"  local edits will be overwritten: {', '.join(edits)}")
     actions = [row for row in rows if row[0] != "uptodate"]
     if not actions:  # SPEC item 6.13
         print("nothing to install")
         return 0
-    if not confirm("install", len(actions), force, ask):
+    if not confirm("install", len(actions), force or assume_yes, ask):
         print("aborted")
         return 0
-    path = state.state_path()
-    entries = state.load(path)
-    for kind, _line, skill, existing in actions:
-        skill_md = copy_skill(skill, root, force, ask)
-        entries = state.record(entries, skill, harness.name, scope, skill_md)
+    for kind, _line, skill, existing, _edits in actions:
+        skill_md = copy_skill(skill, root, force, ask, assume_yes,
+                              transform=harness.transform)
+        state.record_one(skill, harness.name, scope, skill_md,
+                         files=state.tree_files(skill_md.parent),
+                         commit=skill.commit, path=path)
         if kind == "update":  # SPEC item 6.4, the 7.2 line shape
             print(f"updated {skill.name} {existing} -> {skill.version} "
                   f"({harness.name}, {scope})")
         else:
             print(f"installed {skill.name} {skill.version} "
                   f"({harness.name}, {scope}) -> {skill_md}")
-    state.save(entries, path)
     return 0
 
 
@@ -312,14 +435,19 @@ def confirm(plan: str, count: int, force: bool, ask) -> bool:
     return answer in ("", "y", "yes")
 
 
-def prompt_skip_or_overwrite(context: str, force: bool, ask) -> bool:
+def prompt_skip_or_overwrite(context: str, force: bool, ask,
+                             assume_yes: bool = False) -> bool:
     """[s]kip or [o]verwrite; only an explicit overwrite wipes (SPEC items 6.18, 6.18.1).
 
     force and end of stdin both keep the file: no unattended run
-    ever wipes a protected file.
+    ever wipes a protected file. assume_yes (--yes) refuses instead of
+    choosing, so an unattended run fails loudly (audit item 4.4.5).
     """
     if force:
         return False
+    if assume_yes:
+        raise UsageError(f"{context}; --yes will not choose unattended. "
+                         "Rerun without --yes, or with -f to keep the local copy")
     try:
         print(f"{context} [s]kip or [o]verwrite? (skip) ", end="",
               file=sys.stderr, flush=True)
@@ -352,34 +480,32 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str,
         raise UsageError(f"refusing to remove {target}: its SKILL.md name "
                          f"{data['name']!r} does not match the directory")
     path = state.state_path()
-    entries = state.load(path)
-    recorded = next((entry for entry in entries
+    with state.locked(path):
+        entries = state.load(path)
+        recorded = _find_recorded(entries, name, harness.name, scope)
+        protected = tuple(recorded.get("protected") or ()) if recorded else ()
+        kept = _protected_paths(target, target, protected)  # SPEC item 6.9
+        if kept and prompt_skip_or_overwrite(
+                f"{name}: uninstalling would wipe the protected {kept[0]}"
+                + (f" (+{len(kept) - 1} more)" if len(kept) > 1 else ""),
+                False, ask):
+            kept = []
+        if kept:
+            backup = [(relative, (target / relative).read_bytes())
+                      for relative in kept]
+            shutil.rmtree(target)
+            target.mkdir(parents=True)
+            for relative, content in backup:
+                destination = target / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(content)
+        else:
+            shutil.rmtree(target)
+        remaining = [entry for entry in entries
                      if (entry.get("name"), entry.get("harness"),
-                         entry.get("scope"))
-                     == (name, harness.name, scope)), None)
-    protected = tuple(recorded.get("protected") or ()) if recorded else ()
-    kept = _protected_paths(target, target, protected)  # SPEC item 6.9
-    if kept and prompt_skip_or_overwrite(
-            f"{name}: uninstalling would wipe the protected {kept[0]}"
-            + (f" (+{len(kept) - 1} more)" if len(kept) > 1 else ""),
-            False, ask):
-        kept = []
-    if kept:
-        backup = [(relative, (target / relative).read_bytes())
-                  for relative in kept]
-        shutil.rmtree(target)
-        target.mkdir(parents=True)
-        for relative, content in backup:
-            destination = target / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(content)
-    else:
-        shutil.rmtree(target)
-    remaining = [entry for entry in entries
-                 if (entry.get("name"), entry.get("harness"),
-                     entry.get("scope")) != (name, harness.name, scope)]
-    if len(remaining) != len(entries):
-        state.save(remaining, path)
+                         entry.get("scope")) != (name, harness.name, scope)]
+        if len(remaining) != len(entries):
+            state.save(remaining, path)
     print(f"removed {name} {data['version']} ({harness.name}, {scope}) "
           f"-> {skill_md}")
     for relative in kept:
@@ -448,11 +574,23 @@ def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool) -> int:
     return 0
 
 
-def update_all(force: bool, ask=None, name: str | None = None) -> int:
+def resolve_tracked(feeds: list[sources.Feed], entry: dict) -> sources.Entry | None:
+    """The feed entry a tracked installation came from: by id, then by name (audit 2.4.2)."""
+    origin = entry.get("source", "builtin")  # legacy rows are builtin
+    if entry.get("id"):
+        found = sources.resolve(feeds, entry["id"], source=origin)
+        if found is not None:
+            return found
+    return sources.resolve(feeds, entry["name"], source=origin)
+
+
+def update_all(force: bool, ask=None, name: str | None = None, *,
+               offline: bool = False, assume_yes: bool = False) -> int:
     """Draft, confirm, then update installed skills (SPEC section 7).
 
     With a skill word the update covers only the entries named after
-    it; a word with no tracked entry exits 2.
+    it; a word with no tracked entry exits 2. Each updated skill is
+    recorded as soon as it lands, so an interruption keeps the rest.
     """
     if ask is None:
         ask = input
@@ -460,8 +598,6 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
     all_entries = state.load(path)
     entries = all_entries
     if name is not None:
-        # the selected entries are the same objects: refreshing a
-        # version and saving all_entries keeps every other record
         entries = [entry for entry in all_entries if entry.get("name") == name]
         if not entries:
             tracked = sorted({entry["name"] for entry in all_entries})
@@ -472,17 +608,21 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
     if not entries:
         print("nothing installed")
         return 0
-    feeds = sources.load_feeds()  # SPEC item 14.5: re-fetch from origins
+    feeds = sources.load_feeds(refresh=not offline, offline=offline)  # 14.5
     updates = []  # (state entry, fetched skill, root, temp dir or None)
     for entry in entries:
-        origin = entry.get("source", "builtin")  # legacy rows are builtin
-        resolved = sources.resolve(feeds, entry["name"], source=origin)
+        resolved = resolve_tracked(feeds, entry)
         if resolved is None:
             print(f"phronesis: skill {entry['name']!r} is in no registered "
                   f"source anymore; kept as is", file=sys.stderr)
             continue
+        if entry.get("id") and resolved.id != entry["id"]:
+            print(f"phronesis: {entry['name']!r} moved from id "
+                  f"{entry['id']!r} to {resolved.id!r} in its source",
+                  file=sys.stderr)
         try:
-            skill, temp = sources.fetch(resolved, feeds)
+            skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
+                                        offline=offline)
         except sources.SourcesError as error:
             print(f"phronesis: {error}", file=sys.stderr)
             continue
@@ -501,30 +641,158 @@ def update_all(force: bool, ask=None, name: str | None = None) -> int:
         return 0
     try:
         for entry, skill, _root, _temp in updates:
-            name = colorize(skill.name, NAME_COLOR)
+            name_text = colorize(skill.name, NAME_COLOR)
             old = colorize(entry["version"], CATEGORY_COLOR)
             new = colorize(skill.version, VERSION_COLOR)
+            edits = local_edits(pathlib.Path(entry["path"]).parent, entry)
             if pathlib.Path(entry["path"]).is_file():
-                print(f"would update {name} {old} -> {new} "
+                print(f"would update {name_text} {old} -> {new} "
                       f"({entry['harness']}, {entry['scope']})")
+                if edits:
+                    print(f"  local edits will be overwritten: {', '.join(edits)}")
             else:
-                print(f"would reinstall {name} {new} "
+                print(f"would reinstall {name_text} {new} "
                       f"({entry['harness']}, {entry['scope']})")
-        if not confirm("update", len(updates), force, ask):
+        if not confirm("update", len(updates), force or assume_yes, ask):
             print("aborted")
             return 0
         for entry, skill, root, _temp in updates:
-            copy_skill(skill, root, force, ask)
+            target = harnesses.HARNESS_REGISTRY.get(entry["harness"])
+            skill_md = copy_skill(skill, root, force, ask, assume_yes,
+                                  transform=target.transform if target else None)
+            state.record_one(skill, entry["harness"], entry["scope"], skill_md,
+                             files=state.tree_files(skill_md.parent),
+                             commit=skill.commit, path=path)
             print(f"updated {skill.name} {entry['version']} -> {skill.version} "
                   f"({entry['harness']}, {entry['scope']})")
-            state.refresh_version(all_entries, entry, skill.version,
-                                  skill.protected)
     finally:
         for _entry, _skill, _root, temp in updates:
             if temp is not None:
                 temp.cleanup()
-    state.save(all_entries, path)
     return 0
+
+
+def outdated_skills(offline: bool, as_json: bool) -> int:
+    """Each installation against its origin, without installing (audit 4.4.2)."""
+    entries = state.load(state.state_path())
+    if not entries:
+        print("nothing installed")
+        return 0
+    feeds = sources.load_feeds(refresh=not offline, offline=offline)
+    rows = []
+    for entry in entries:
+        row = {"name": entry["name"], "id": entry.get("id", entry["name"]),
+               "harness": entry["harness"], "scope": entry["scope"],
+               "installed": entry["version"], "latest": None}
+        resolved = resolve_tracked(feeds, entry)
+        if resolved is None:
+            row["status"] = "no source"
+        else:
+            try:
+                skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
+                                            offline=offline)
+            except sources.SourcesError as error:
+                row["status"] = f"error: {error}"
+            else:
+                try:
+                    row["latest"] = skill.version
+                finally:
+                    if temp is not None:
+                        temp.cleanup()
+                row["status"] = ("current" if skill.version == entry["version"]
+                                 else "outdated")
+        rows.append(row)
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    for row in rows:
+        print(f"{row['status']:10} {row['name']} {row['installed']} -> "
+              f"{row['latest'] or '-'} ({row['harness']}, {row['scope']})")
+    return 0
+
+
+def verify_installed(as_json: bool) -> int:
+    """Check each tracked install against the hashes recorded at install (audit 3.1.3)."""
+    entries = state.load(state.state_path())
+    rows = []
+    for entry in entries:
+        skill_md = pathlib.Path(entry["path"])
+        if not skill_md.is_file():
+            status, detail = "missing", []
+        elif "files" not in entry:
+            status, detail = "unverified", []  # a schema 1 entry: run update
+        else:
+            detail = local_edits(skill_md.parent, entry)
+            status = "modified" if detail else "ok"
+        rows.append({"name": entry["name"], "id": entry.get("id", entry["name"]),
+                     "version": entry["version"], "harness": entry["harness"],
+                     "scope": entry["scope"], "path": entry["path"],
+                     "status": status, "changed": detail})
+    if as_json:
+        print(json.dumps(rows, indent=2))
+    elif not rows:
+        print("nothing installed")
+    for row in rows if not as_json else []:
+        print(f"{row['status']:10} {row['name']} {row['version']} "
+              f"({row['harness']}, {row['scope']}) -> {row['path']}")
+        for relative in row["changed"]:
+            print(f"  changed {relative}")
+    problems = [row for row in rows if row["status"] in ("missing", "modified")]
+    return EXIT_PROBLEMS if problems else 0
+
+
+def export_lock(file: str) -> int:
+    """Write the installed set to a lock file, or stdout with '-' (audit 3.1.5)."""
+    rows = []
+    for entry in state.load(state.state_path()):
+        row = {key: entry[key] for key in ("name", "id", "version", "source",
+                                           "harness", "scope", "content_sha256",
+                                           "resolved_commit") if key in entry}
+        rows.append(row)
+    text = json.dumps({"kind": "phronesis-lock", "schema": state.SCHEMA,
+                       "skills": rows}, indent=2) + "\n"
+    if file == "-":
+        print(text, end="")
+    else:
+        state.atomic_write(pathlib.Path(file), text)
+        print(f"exported {len(rows)} installation(s) -> {file}")
+    return 0
+
+
+def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
+                offline: bool = False) -> int:
+    """Install the set a lock file records, refusing any commit that moved (audit 4.4.4)."""
+    path = pathlib.Path(file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise UsageError(f"cannot read the lock file {file!r}: {error}") from error
+    if not isinstance(data, dict) or data.get("kind") != "phronesis-lock" \
+            or not isinstance(data.get("skills"), list):
+        raise UsageError(f"{file!r} is not a phronesis lock file")
+    feeds = sources.load_feeds(refresh=not offline, offline=offline)
+    status = 0
+    for row in data["skills"]:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            raise UsageError(f"{file!r}: every row needs an 'id'")
+        entry = sources.resolve(feeds, row["id"], source=row.get("source"))
+        if entry is None:
+            raise UsageError(f"{row['id']!r} is in no registered source "
+                             f"{row.get('source')!r}; add the source first")
+        skill, temp = sources.fetch(entry, feeds, offline=offline)
+        try:
+            pinned = row.get("resolved_commit")
+            if pinned is not None and skill.commit != pinned:
+                raise UsageError(f"{row['id']!r} resolves to commit "
+                                 f"{skill.commit}, the lock file pins {pinned}")
+            harness = harnesses.lookup(row.get("harness", harnesses.FALLBACK_HARNESS))
+            status = max(status, install_skills([skill], harness,
+                                                row.get("scope", "global"),
+                                                force, ask, assume_yes))
+        finally:
+            if temp is not None:
+                temp.cleanup()
+    return status
 
 
 def show_skills(skills) -> None:
@@ -532,7 +800,8 @@ def show_skills(skills) -> None:
     print(format_list(f"Phronesis Version: {version()}", list(skills)))
 
 
-def search_skills(pattern: str | None) -> int:
+def search_skills(pattern: str | None, offline: bool = False,
+                  as_json: bool = False) -> int:
     """Regex search over every registered source (SPEC item 3.4)."""
     matcher = None
     if pattern:
@@ -541,15 +810,25 @@ def search_skills(pattern: str | None) -> int:
         except re.error as error:
             raise UsageError(f"invalid regex {pattern!r}: {error}") from error
     matches = []
-    for entry in sorted(feed_entries(), key=lambda e: e.name):
+    for entry in sorted(feed_entries(offline), key=lambda e: e.name):
         if matcher is None or matcher.search(
                 f"{entry.name} {entry.id} {entry.description} {entry.category}"):
             matches.append(entry)
+    if as_json:
+        print(json.dumps([entry_row(entry) for entry in matches], indent=2))
+        return 0
     if not matches:
         print("no match")
         return 0
     show_skills(matches)
     return 0
+
+
+def entry_row(entry: sources.Entry) -> dict:
+    """One catalog entry as a JSON-ready row."""
+    return {"name": entry.name, "id": entry.id, "version": entry.version,
+            "category": entry.category, "description": entry.description,
+            "source": entry.source}
 
 
 @dataclasses.dataclass
@@ -634,25 +913,32 @@ def untracked_rows() -> list[InstalledRow]:
     return rows
 
 
-def list_installed() -> int:
+def list_installed(offline: bool = False, as_json: bool = False) -> int:
     """Every installation, tracked or not (SPEC items 6.16 to 6.17)."""
-    loaded_feeds = sources.load_feeds()
+    loaded_feeds = sources.load_feeds(offline=offline)
     feed_by_name = {(feed.name, item.name): item
                     for feed in loaded_feeds for item in feed.entries}
     rows = [tracked_row(entry, feed_by_name)
             for entry in state.load(state.state_path())]
     rows.extend(untracked_rows())
+    rows.sort(key=lambda row: (row.name, str(row.skill_dir)))
+    if as_json:
+        print(json.dumps([{"name": row.name, "id": row.id, "version": row.version,
+                           "category": row.category, "source": row.source,
+                           "path": str(row.skill_dir)} for row in rows], indent=2))
+        return 0
     if not rows:
         print("nothing installed")
         return 0
-    rows.sort(key=lambda row: (row.name, str(row.skill_dir)))
     print(format_list(f"Phronesis Version: {version()}", rows))
     return 0
 
 
+# --- source verbs (SPEC section 14)
+
 SOURCES_SHAPE = ('{"sources": [{"name": "...", '
                  '"ref": "<path-or-url>"}]}')
-FALLBACK_EDITOR = "vi"
+FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Windows (audit 4.3.3)
 
 
 def editor_command(path: pathlib.Path) -> list[str]:
@@ -669,10 +955,8 @@ def edit_source_file() -> int:
             and not path.read_text(encoding="utf-8").strip().endswith("builtin}"):
         # a missing file, or the 0.9.x "{"sources": []}" placeholder:
         # both materialize the default (SPEC items 14.1, 14.8)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"sources": sources.DEFAULT_SOURCES},
-                                   indent=2) + "\n",
-                        encoding="utf-8")
+        state.atomic_write(path, json.dumps({"sources": sources.DEFAULT_SOURCES},
+                                            indent=2) + "\n")
         print(f"bootstrapped {path} with the default builtin source;")
         print(f"a source row: {SOURCES_SHAPE}")
     command = editor_command(path)
@@ -684,6 +968,31 @@ def edit_source_file() -> int:
     return completed.returncode
 
 
+def source_list(as_json: bool) -> int:
+    """Each registered source with its ref and cache age (audit 2.1)."""
+    rows = []
+    for row in sources.registered():
+        age = sources.cache_age(row["ref"])
+        rows.append({"name": row["name"], "ref": row["ref"],
+                     "cache_age_seconds": None if age is None else int(age)})
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    for row in rows:
+        age = "-" if row["cache_age_seconds"] is None \
+            else f"cached {row['cache_age_seconds']}s ago"
+        print(f"{row['name']} {row['ref']} ({age})")
+    return 0
+
+
+def source_update() -> int:
+    """Re-read every registered feed from its origin (audit 2.1.5)."""
+    registered_count = len(sources.registered())
+    feeds = sources.load_feeds(refresh=True)
+    print(f"refreshed {len(feeds)} of {registered_count} source(s)")
+    return 0
+
+
 def show_usage() -> None:
     """The apt-style usage block for the bare call (SPEC item 3.10)."""
     print(f"phronesis {version()} ({len(feed_entries())} skills)")
@@ -693,7 +1002,7 @@ def show_usage() -> None:
           "instruction")
     print("packages bundled in this install and installed into agent "
           "harnesses")
-    print("such as Vibe; a per-machine state file drives updates.")
+    print("such as Vibe or Claude Code; a per-machine state file drives updates.")
     print()
     print("Most used verbs:")
     for name, summary in USAGE_VERBS:
@@ -716,36 +1025,57 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb is None:  # the apt-style usage block (SPEC item 3.10)
         show_usage()
         return 0
+    offline = bool(getattr(parsed, "offline", False))
+    as_json = bool(getattr(parsed, "json", False))
     if verb == "catalog":  # SPEC item 3.1.1
-        show_skills(feed_entries())
+        entries = feed_entries(offline)
+        if as_json:
+            print(json.dumps([entry_row(entry) for entry in entries], indent=2))
+        else:
+            show_skills(entries)
         return 0
     if verb == "search":
-        return search_skills(parsed.pattern)
+        return search_skills(parsed.pattern, offline, as_json)
     if verb == "show":
-        entry = resolve_entry(parsed.skill, sources.load_feeds())
+        entry = resolve_entry(parsed.skill, sources.load_feeds(offline=offline))
         show_skills([entry])
         print()
         print(f"install: phronesis install {entry.id}")
         return 0
     if verb == "install":
-        feeds = sources.load_feeds()
+        feeds = sources.load_feeds(offline=offline)
         entry = resolve_entry(parsed.skill, feeds, parsed.source)
-        harness = harnesses.lookup(parsed.harness)
+        targets = harnesses.targets(parsed.harness or harnesses.default_name())
         scope = "project" if parsed.project else "global"
-        skill, temp = sources.fetch(entry, feeds)
+        skill, temp = sources.fetch(entry, feeds, offline=offline)
         try:
-            return install_skills([skill], harness, scope, parsed.force)
+            status = 0
+            for harness in targets:
+                status = max(status, install_skills([skill], harness, scope,
+                                                    parsed.force,
+                                                    assume_yes=parsed.yes))
+            return status
         finally:
             if temp is not None:
                 temp.cleanup()
     if verb == "uninstall":
-        harness = harnesses.lookup(parsed.harness)
+        harness = harnesses.lookup(parsed.harness or harnesses.default_name())
         scope = "project" if parsed.project else "global"
         return uninstall_skill(parsed.skill, harness, scope)
     if verb == "update":
-        return update_all(parsed.force, name=parsed.skill)
+        return update_all(parsed.force, name=parsed.skill, offline=offline,
+                          assume_yes=parsed.yes)
     if verb == "list":
-        return list_installed()
+        return list_installed(offline, as_json)
+    if verb == "verify":
+        return verify_installed(as_json)
+    if verb == "outdated":
+        return outdated_skills(offline, as_json)
+    if verb == "export":
+        return export_lock(parsed.file)
+    if verb == "import":
+        return import_lock(parsed.file, parsed.force, assume_yes=parsed.yes,
+                           offline=offline)
     if verb == "source":  # SPEC item 3.1.2
         if parsed.source_verb == "edit":  # SPEC item 14.8: the shipped piece
             return edit_source_file()
@@ -753,7 +1083,16 @@ def dispatch(parsed: argparse.Namespace) -> int:
             name = sources.add_source(parsed.ref)
             print(f"added source {name} -> {parsed.ref}")
             return 0
-        raise UsageError("a `source` sub-command is required: add or edit")
+        if parsed.source_verb == "list":
+            return source_list(as_json)
+        if parsed.source_verb == "update":
+            return source_update()
+        if parsed.source_verb == "remove":
+            sources.remove_source(parsed.name)
+            print(f"removed source {parsed.name}; installed skills stay")
+            return 0
+        raise UsageError("a `source` sub-command is required: add, list, "
+                         "update, remove, or edit")
     raise UsageError(f"unknown command {verb!r}")
 
 

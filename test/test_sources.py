@@ -22,9 +22,13 @@ SKILL_MD = ("---\nname: {name}\nversion: {version}\n"
 def config(tmp_path, monkeypatch):
     """An isolated config home and an isolated vibe home."""
     monkeypatch.setenv("PHRONESIS_CONFIG", str(tmp_path / "cfg"))
+    monkeypatch.setenv("PHRONESIS_ALLOW_LOCAL_GIT", "1")  # file:// test repos (audit 3.2)
     harnesses.HARNESS_REGISTRY["vibe"].home = tmp_path / "home"
+    # the claude-code home is empty, so detection falls back to vibe
+    harnesses.HARNESS_REGISTRY["claude-code"].home = tmp_path / "claude-home"
     yield tmp_path
     harnesses.HARNESS_REGISTRY["vibe"].home = None
+    harnesses.HARNESS_REGISTRY["claude-code"].home = None
 
 
 def make_skill(root: pathlib.Path, name: str, version: str = "1.0.0") -> None:
@@ -302,7 +306,10 @@ def test_colliding_name_resolves_to_the_first_source(config, tmp_path):
     register(tmp_path, "second", str(feed_b))
 
     feeds = sources.load_feeds()
-    assert sources.resolve(feeds, "parser").version == "1.0.0"  # 14.4
+    # audit 3.3: a bare name shared by two sources is refused, not guessed
+    with pytest.raises(sources.AmbiguousError, match="first.parser"):
+        sources.resolve(feeds, "parser")
+    assert sources.resolve(feeds, "first.parser").version == "1.0.0"
     assert sources.resolve(feeds, "second.parser").version == "2.0.0"
     assert sources.resolve(feeds, "parser",
                            source="second").version == "2.0.0"

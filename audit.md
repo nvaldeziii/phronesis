@@ -9,6 +9,7 @@
 - [5. Spec document quality](#5-spec-document-quality)
 - [6. Strengths to keep](#6-strengths-to-keep)
 - [7. Suggested order of work](#7-suggested-order-of-work)
+- [8. Status at 0.17.0](#8-status-at-0170)
 
 <!-- toc-end -->
 
@@ -302,3 +303,36 @@
   CHANGELOG, and a public mirror (items 4.2, 4.3).
 - **7.7** `outdated`, `--json`, `source list` and `remove`, and
   export and import (item 4.4).
+
+## 8. Status at 0.17.0
+
+Each finding, as resolved in the 0.17.0 change. Items marked open
+need a decision or an outward action from the owner.
+
+| Item | Status | Where |
+| --- | --- | --- |
+| 2.1 re-fetch on every command | Done: 24 h feed and checkout cache, `--offline`, `source update`, blob-less clones | SPEC 15.1, 15.2 |
+| 2.2 non-atomic updates | Done: staged tree, rename swap, per-skill record | SPEC 15.7 |
+| 2.3 no locking or atomic writes | Done: `installed.lock`, temp-and-rename writes, unique download names | SPEC 15.4, 15.6 |
+| 2.4 id namespace | Done: one id per name and scope, update by recorded id | SPEC 15.10 |
+| 2.5 import-time scan | Done: `load_skills()` on demand | SPEC 4.4 to 4.6 |
+| 2.6 timeouts and caps | Done: 20 s timeout, byte and member caps | SPEC 15.4 |
+| 3.1 no record of installs | Done: `files`, `content_sha256`, `resolved_commit`, `verify`, lock files | SPEC 15.8, 15.9, 15.11 |
+| 3.1.6 signed feeds | Partly: git installs without a pinned ref now warn. Signing deferred by the owner's decision | `sources.fetch` |
+| 3.2 git URLs | Done: https only, local behind an opt-in, `--` and prompts off | SPEC 15.5 |
+| 3.3 shadowing | Done: a bare name shared by two sources is an error listing candidates | SPEC 14.4 |
+| 3.4 silent overwrites | Done: local edits listed before an update | SPEC 15.9 |
+| 4.1 one harness | Done: claude-code, `detect()`, `--harness all`, optional `transform()` and `memory_file()` hooks (both no-ops by default; no harness uses the memory hook yet) | SPEC 5.3, 5.6, 5.7 |
+| 4.2 release pipeline | Partly: CHANGELOG added; CI prepared for Gitea (`.gitea/workflows/ci.yml`, first) and GitHub (`.github/workflows/ci.yml`), neither run yet. Local tag v0.17.0 on the release commit. Open: pushing, the GitHub mirror, and the PyPI upload (owner's decision: no upload yet) | CHANGELOG.md, workflows |
+| 4.2.4 PyPI name | Checked: `phronesis` is already published on PyPI as 0.16.0 with this project's summary, so the name is this project's own. Confirm that the owner account is yours | none |
+| 4.3 platform needs | Partly: git documented, Python 3.11.4 floor, `notepad` fallback. Open: Windows has not been tested | README, pyproject |
+| 4.4 expected verbs | Done: `source list`, `remove`, `update`, `outdated`, `verify`, `export`, `import`, `--json`, `--yes`, schema version | SPEC 3.1, 15.12 to 15.14 |
+| 5.1 spec drift | Done | SPEC 3.1.2, 4.4 to 4.6, 6.8, 14 heading, 14.5, 14.10 |
+| 5.2.1 numbering | Done: items reordered | SPEC 3.1.1, 3.8.2, 7.8, 7.9 |
+| 5.2.2 history in the spec | Done: history moved to CHANGELOG.md | CHANGELOG.md |
+| 5.2.3 build notes in the spec | Done: moved to CONTRIBUTING.md | CONTRIBUTING.md |
+| 5.2.4 missing schemas and tables | Done: four JSON Schemas, exit-code table, invariants | `schemas/`, SPEC 15.13 |
+| 5.2.5 coverage floor | Done: 90 percent total, 90 percent for `cli.py` and `sources.py` | autotest.py, SPEC 15.15 |
+
+Verified after the change: 246 tests pass, and `autotest.py` passes every
+check, including the per-module coverage floors.

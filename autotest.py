@@ -13,10 +13,12 @@ import functools
 import logging
 import os
 import pathlib
+import json
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import pycodestyle
@@ -41,7 +43,9 @@ FRONTMATTER_KEYS = ("name", "version", "description", "category")
 PYCODESTYLE_IGNORE = ["E501", "E121", "E123", "E126", "E226", "E24", "E704", "W503", "W504"]
 MARKDOWN_IGNORE = frozenset({"md013", "md033"})
 MAX_FILE_SIZE = 2_000_000
-MIN_COVERAGE_PERCENT = 75
+MIN_COVERAGE_PERCENT = 90
+# per-module floors: the modules that run rmtree and write user state (audit 5.2.5)
+MODULE_COVERAGE_FLOOR = {"cli.py": 90, "sources.py": 90}
 
 
 def iter_files(root: pathlib.Path, suffixes: tuple[str, ...]) -> list[pathlib.Path]:
@@ -314,11 +318,39 @@ def run_on_all(check, suffixes: tuple[str, ...]) -> int:
     return check(iter_files(REPO_ROOT, suffixes))
 
 
+def check_module_coverage(report: pathlib.Path) -> int:
+    """Each floored module meets its own coverage floor, from the JSON report."""
+    files = json.loads(report.read_text(encoding="utf-8"))["files"]
+    errors = 0
+    for module, floor in MODULE_COVERAGE_FLOOR.items():
+        matches = [data for path, data in files.items()
+                   if pathlib.PurePosixPath(path).name == module]
+        if not matches:
+            logger.error(" [FAIL] coverage: %s not measured", module)
+            errors += 1
+            continue
+        percent = matches[0]["summary"]["percent_covered"]
+        if percent < floor:
+            logger.error(" [FAIL] coverage: %s at %.1f%%, floor %d%%",
+                         module, percent, floor)
+            errors += 1
+    return errors
+
+
 def run_pytest() -> int:
-    """Run pytest in a subprocess so coverage is not skewed by imports here."""
-    cmd = [sys.executable, "-m", "pytest", "--cov-report=term-missing:skip-covered",
-           f"--cov-fail-under={MIN_COVERAGE_PERCENT}", "--cov=phronesis"]
-    return subprocess.run(cmd, cwd=REPO_ROOT, check=False).returncode
+    """Run pytest in a subprocess so coverage is not skewed by imports here.
+
+    The total floor and the per-module floors both apply.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        report = pathlib.Path(scratch) / "coverage.json"
+        cmd = [sys.executable, "-m", "pytest", "--cov-report=term-missing:skip-covered",
+               f"--cov-report=json:{report}",
+               f"--cov-fail-under={MIN_COVERAGE_PERCENT}", "--cov=phronesis"]
+        code = subprocess.run(cmd, cwd=REPO_ROOT, check=False).returncode
+        if code != 0:
+            return code
+        return check_module_coverage(report)
 
 
 CHECKS = {

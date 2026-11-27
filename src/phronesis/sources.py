@@ -1,23 +1,31 @@
-"""Source feeds: registration, reading, and skill fetching (SPEC 14).
+"""Source feeds: registration, reading, caching, and skill fetching (SPEC 14).
 
 One pipeline for every verb: sources.json names the registered
 feeds (missing or empty means the builtin default), each feed
 lists skills with ids and an install spec, and catalog entries
 resolve through it - builtin included (SPEC item 14.1).
+
+Remote feeds and fetched artifacts are cached under the config home
+(SPEC item 14.3). Read-only verbs use a cache younger than FEED_TTL
+seconds; `source update` and `update` refresh from the origins; and
+`--offline` never touches the network (audit item 2.1).
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import fnmatch
 import hashlib
 import json
 import os
 import pathlib
+import secrets
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -33,7 +41,13 @@ DEFAULT_SOURCES = [{"name": "builtin", "ref": BUILTIN_REF}]
 SOURCES_NAME = "sources.json"
 INSTALL_TYPES = ("local", "archive", "git")
 SHA256_HEX = set("0123456789abcdef")
-DOWNLOAD_TIMEOUT = 20
+DOWNLOAD_TIMEOUT = 20                    # seconds per network read (audit 2.6.3)
+MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024   # a byte cap per download (audit 2.6.2)
+MAX_ARCHIVE_MEMBERS = 10_000             # file-count cap per archive (audit 2.6.2)
+MAX_EXTRACTED_BYTES = 500 * 1024 * 1024  # extracted-size cap per archive (2.6.2)
+FEED_TTL_SECONDS = 24 * 60 * 60          # cache age before a feed is re-read (2.1)
+LOCAL_GIT_ENV = "PHRONESIS_ALLOW_LOCAL_GIT"  # opt in to file:// and path git URLs (3.2.4)
+GIT_PROTOCOLS = ("-c", "protocol.allow=never", "-c", "protocol.https.allow=always")
 
 
 class SourcesError(Exception):
@@ -105,6 +119,33 @@ def cache_dir(environ: dict[str, str] | None = None) -> pathlib.Path:
     return state.config_home(environ) / "phronesis" / "cache"
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _fresh(path: pathlib.Path) -> bool:
+    """True when path exists and is younger than the feed TTL (audit 2.1.4)."""
+    return path.is_file() and time.time() - path.stat().st_mtime < FEED_TTL_SECONDS
+
+
+def _touch(path: pathlib.Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(time.strftime("%Y-%m-%dT%H:%M:%S%z\n"), encoding="utf-8")
+
+
+def cache_age(ref: str, environ: dict[str, str] | None = None) -> float | None:
+    """Seconds since a remote feed or repo ref was cached; None when not cached or local."""
+    if ref == BUILTIN_REF:
+        return None
+    if ref.startswith("https://"):
+        target = cache_dir(environ) / "feeds" / f"{_digest(ref)}.json"
+    elif ref.endswith(".git"):
+        target = cache_dir(environ) / "git" / _digest(f"{ref}\0\0False") / "fetched"
+    else:
+        return None
+    return time.time() - target.stat().st_mtime if target.is_file() else None
+
+
 def _builtin_feed_path() -> pathlib.Path:
     """The packaged builtin feed, from the checkout when unpackaged."""
     root = registry.skills_root()
@@ -125,38 +166,158 @@ def _feed_from_directory(directory: pathlib.Path) -> tuple[str, pathlib.Path]:
     return feed.read_text(encoding="utf-8"), directory
 
 
-def _repo_ref_dir(environ: dict[str, str] | None, ref: str) -> pathlib.Path:
-    """A repository ref freshly cloned into the cache (14.1.2, 14.3)."""
-    digest = hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
-    clone = cache_dir(environ) / "git" / digest
-    shutil.rmtree(clone, ignore_errors=True)
-    clone.parent.mkdir(parents=True, exist_ok=True)
+def _download(url: str, target: pathlib.Path) -> None:
+    """Stream url to target through a unique temp file (audit 2.3.3, 2.6).
+
+    A read timeout and a byte cap bound the download; the temp file is
+    renamed into place only when the whole body arrived.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".download-")
     try:
-        run = subprocess.run(["git", "clone", "--quiet", ref, str(clone)],
-                             capture_output=True, text=True, check=False)
+        with os.fdopen(handle, "wb") as out, \
+                urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:  # noqa: S310
+            total = 0
+            while chunk := response.read(64 * 1024):
+                total += len(chunk)
+                if total > MAX_DOWNLOAD_BYTES:
+                    raise SourcesError(f"{url}: download exceeds "
+                                       f"{MAX_DOWNLOAD_BYTES} bytes")
+                out.write(chunk)
+        os.replace(temp_name, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temp_name)
+        raise
+
+
+def _sha256_file(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# --- git: one checkout helper for repo refs and git entries (audit 3.2)
+
+
+def check_git_url(url: object) -> str | None:
+    """None when the git URL is allowed, else why it is refused (audit 3.2.4).
+
+    https:// is always allowed. file:// and local paths need the
+    PHRONESIS_ALLOW_LOCAL_GIT=1 opt-in. ssh, git@, http, and any URL
+    starting with '-' are refused.
+    """
+    if not isinstance(url, str) or not url:
+        return "the git url is empty"
+    if url.startswith("-"):
+        return f"the git url {url!r} starts with '-'"
+    if url.startswith("https://"):
+        return None
+    local = url.startswith("file://") or "://" not in url
+    if local and os.environ.get(LOCAL_GIT_ENV) == "1":
+        return None
+    if local:
+        return (f"the git url {url!r} is local; set {LOCAL_GIT_ENV}=1 "
+                "to allow it (SPEC item 14.2.2.3)")
+    return f"the git url {url!r} is not https:// (SPEC item 14.2.2.3)"
+
+
+def _git(arguments: list[str], what: str, cwd: pathlib.Path | None = None,
+         url: str | None = None) -> str:
+    """Run git with no prompts and only the allowed transports; stdout text."""
+    protocols = list(GIT_PROTOCOLS)
+    if url is not None and not url.startswith("https://"):
+        protocols += ["-c", "protocol.file.allow=always"]
+    command = ["git", *protocols]
+    if cwd is not None:
+        command += ["-C", str(cwd)]
+    command += arguments
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        run = subprocess.run(command, capture_output=True, text=True,
+                             check=False, env=env)
     except OSError as error:
-        raise SourcesError(f"git cannot launch: {error}") from error
+        raise SourcesError(f"{what}: git cannot launch: {error}") from error
     if run.returncode != 0:
-        raise SourcesError(f"git clone of {ref!r} failed: {run.stderr.strip()}")
-    return clone
+        raise SourcesError(f"{what}: {run.stderr.strip()}")
+    return run.stdout
 
 
-def feed_text(ref: str, environ: dict[str, str] | None = None) \
+def _roller_ref(clone_dir: pathlib.Path) -> str | None:
+    """The repository's newest pin when the entry carries no ref (14.2.2.3)."""
+    tags = _git(["tag", "-l"], "listing tags", cwd=clone_dir).split()
+    for tag in ROLLER_TAGS:
+        if tag in tags:
+            return tag
+    return None  # stay on the repository's default branch
+
+
+def _git_clone_cached(url: str, ref: str | None, roller: bool,
+                      environ, refresh: bool, offline: bool,
+                      what: str) -> tuple[pathlib.Path, str]:
+    """A checkout of url at ref in the cache, and its commit (audit 2.1).
+
+    A checkout younger than FEED_TTL serves reads unless refresh is set.
+    `--filter=blob:none` skips file contents until a checkout needs them.
+    Returns (clone directory, resolved commit).
+    """
+    problem = check_git_url(url)
+    if problem is not None:
+        raise SourcesError(f"{what}: {problem}")
+    if ref is not None and ref.startswith("-"):
+        raise SourcesError(f"{what}: the git ref {ref!r} starts with '-'")
+    base = cache_dir(environ) / "git" / _digest(f"{url}\0{ref or ''}\0{roller}")
+    clone = base / "repo"
+    stamp = base / "fetched"
+    if clone.is_dir() and (offline or (not refresh and _fresh(stamp))):
+        return clone, _git(["rev-parse", "HEAD"], what, cwd=clone).strip()
+    if offline:
+        raise SourcesError(f"{what}: not cached and --offline is set")
+    shutil.rmtree(base, ignore_errors=True)
+    base.mkdir(parents=True, exist_ok=True)
+    try:
+        _git(["clone", "--quiet", "--filter=blob:none", "--", url, str(clone)],
+             f"{what}: git clone of {url}", url=url)
+        chosen = ref or (_roller_ref(clone) if roller else None)
+        if chosen is not None:
+            _git(["checkout", "--quiet", "--detach", chosen],
+                 f"{what}: git ref {chosen!r}", cwd=clone)
+        commit = _git(["rev-parse", "HEAD"], what, cwd=clone).strip()
+    except SourcesError:
+        shutil.rmtree(base, ignore_errors=True)
+        raise
+    _touch(stamp)
+    return clone, commit
+
+
+def feed_text(ref: str, environ: dict[str, str] | None = None, *,
+              refresh: bool = False, offline: bool = False) \
         -> tuple[str, pathlib.Path]:
-    """The feed document text for a ref, and its path-resolving base."""
+    """The feed document text for a ref, and its path-resolving base.
+
+    Remote feeds are cached (SPEC 14.3): refresh forces a re-read,
+    offline reads only the cache.
+    """
     if ref == BUILTIN_REF:
         path = _builtin_feed_path()
         return path.read_text(encoding="utf-8"), path.parent
     if ref.endswith(".git"):  # a bare repository ref (14.1.2)
-        clone = _repo_ref_dir(environ, ref)
-        text, base = _feed_from_directory(clone)
-        return text, base
+        clone, _commit = _git_clone_cached(ref, None, False, environ, refresh,
+                                           offline, what=ref)
+        return _feed_from_directory(clone)
     if ref.startswith("https://"):
-        directory = cache_dir(environ)
-        directory.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
-        target = directory / f"{digest}.json"
-        urllib.request.urlretrieve(ref, target)  # noqa: S310 - https only
+        target = cache_dir(environ) / "feeds" / f"{_digest(ref)}.json"
+        if not offline and (refresh or not _fresh(target)):
+            try:
+                _download(ref, target)
+            except (urllib.error.URLError, OSError) as error:
+                if not target.is_file():
+                    raise SourcesError(f"download failed: {error}") from error
+                _warn(f"{ref}: refresh failed ({error}); using the cached feed")
+        elif offline and not target.is_file():
+            raise SourcesError(f"{ref}: not cached and --offline is set")
         return target.read_text(encoding="utf-8"), target.parent
     path = pathlib.Path(ref).expanduser()
     if path.is_dir():  # a directory ref resolves the conventional feed
@@ -234,9 +395,13 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
             return False, (f"{source}: archive install of {data['name']!r} "
                            "needs a 64-hex sha256 (SPEC item 14.2.2.2)")
     if kind == "git":
-        url = install.get("url")
-        if not isinstance(url, str) or not url:
-            return False, f"{source}: git install of {data['name']!r} needs a url"
+        problem = check_git_url(install.get("url"))
+        if problem is not None:
+            return False, f"{source}: git install of {data['name']!r}: {problem}"
+        ref = install.get("ref")
+        if ref is not None and (not isinstance(ref, str) or ref.startswith("-")):
+            return False, (f"{source}: git install of {data['name']!r} has "
+                           f"an invalid ref {ref!r}")
     return True, ""
 
 
@@ -297,12 +462,14 @@ def _live_version(entry: dict, base_dir: pathlib.Path | None) \
     return str(data["version"]), skill_dir
 
 
-def load_feeds(environ: dict[str, str] | None = None) -> list[Feed]:
+def load_feeds(environ: dict[str, str] | None = None, *,
+               refresh: bool = False, offline: bool = False) -> list[Feed]:
     """Every readable registered feed; broken ones warn and skip (14.3)."""
     feeds = []
     for row in registered(environ):
         try:
-            text, base_dir = feed_text(row["ref"], environ)
+            text, base_dir = feed_text(row["ref"], environ, refresh=refresh,
+                                       offline=offline)
             name, raw_entries = parse_feed(text, source_hint=row["ref"])
         except (SourcesError, OSError, urllib.error.URLError) as error:
             _warn(f"source {row['name']!r} ({row['ref']!r}): {error}; "
@@ -325,34 +492,52 @@ def load_feeds(environ: dict[str, str] | None = None) -> list[Feed]:
 
 
 def catalog(feeds: list[Feed]) -> list[Entry]:
-    """All entries, name collisions resolved by registration order (14.4)."""
-    out, seen = [], set()
-    for feed in feeds:
-        for entry in feed.entries:
-            if entry.name in seen:
-                continue
-            seen.add(entry.name)
-            out.append(entry)
-    return out
+    """Every entry of every feed; collisions stay visible (audit 3.3).
+
+    A bare name shared by two sources is ambiguous at install time
+    (see resolve), so the listing shows both rows instead of hiding one.
+    """
+    return [entry for feed in feeds for entry in feed.entries]
+
+
+class AmbiguousError(SourcesError):
+    """A bare name matches entries in more than one source (audit 3.3.3)."""
 
 
 def resolve(feeds: list[Feed], word: str, source: str | None = None) \
         -> Entry | None:
-    """The entry for an install word: a unique id, or a name with 14.4
-    winner semantics inside --source (SPEC items 3.11.1, 3.11.2)."""
+    """The entry for an install word (SPEC items 3.11.1, 3.11.2, audit 3.3).
+
+    A unique id wins. A bare name must match one source: with --source
+    the name is looked up there; without it, a name in two or more
+    sources raises AmbiguousError listing every candidate.
+    """
     if source is not None:
         entries = [entry for feed in feeds if feed.name == source
                    for entry in feed.entries]
-    else:
-        entries = [entry for feed in feeds for entry in feed.entries]
-    for entry in entries:  # a unique id first, wherever it lives
-        if entry.id == word:
-            return entry
-    names = entries if source is not None else catalog(feeds)
-    for entry in names:
-        if entry.name == word:
-            return entry
-    return None
+        for entry in entries:
+            if entry.id == word:
+                return entry
+        for entry in entries:
+            if entry.name == word:
+                return entry
+        return None
+    everything = catalog(feeds)
+    by_id = [entry for entry in everything if entry.id == word]
+    if len(by_id) > 1:
+        raise AmbiguousError(_candidates_message(word, by_id))
+    if by_id:
+        return by_id[0]
+    by_name = [entry for entry in everything if entry.name == word]
+    if len(by_name) > 1:
+        raise AmbiguousError(_candidates_message(word, by_name))
+    return by_name[0] if by_name else None
+
+
+def _candidates_message(word: str, entries: list[Entry]) -> str:
+    listing = ", ".join(f"{entry.id} (source {entry.source})" for entry in entries)
+    return (f"{word!r} is ambiguous; it matches {listing}; "
+            "name the id or pass --source")
 
 
 def _validate_fetched(skill_dir: pathlib.Path, entry: Entry) -> dict:
@@ -400,51 +585,80 @@ def _materialize(raw_dir: pathlib.Path, target: pathlib.Path,
     return target
 
 
-def _fetch_archive(entry: Entry, environ) -> pathlib.Path:
-    """Download, verify, and extract an archive entry (14.2.2.2)."""
+def _fetch_archive(entry: Entry, environ, refresh: bool, offline: bool) \
+        -> tuple[pathlib.Path, pathlib.Path]:
+    """Download (or reuse), verify, and extract an archive entry (14.2.2.2).
+
+    The cache is keyed by the verified sha256, so a cached copy is safe
+    to reuse offline. Returns (skill directory, extraction root to delete).
+    """
     install = entry.install
     url = install["url"]
     expected = install["sha256"]
-    directory = cache_dir(environ)
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / "fetched.archive"
-    try:
-        urllib.request.urlretrieve(url, target)  # noqa: S310 - https enforced
-    except (urllib.error.URLError, OSError) as error:
-        raise SourcesError(f"{entry.id}: download failed: {error}") from error
-    digest = hashlib.sha256(target.read_bytes()).hexdigest()
-    if digest != expected:
-        target.unlink(missing_ok=True)
-        raise SourcesError(f"{entry.id}: sha256 mismatch for {url}: "
-                           f"expected {expected}, got {digest}")
+    archive = cache_dir(environ) / "archives" / f"{expected}.archive"
+    if not archive.is_file() or refresh:
+        if offline:
+            raise SourcesError(f"{entry.id}: not cached and --offline is set")
+        temp = archive.with_name(f"{archive.name}.{secrets.token_hex(4)}.part")
+        try:
+            _download(url, temp)
+        except (urllib.error.URLError, OSError) as error:
+            raise SourcesError(f"{entry.id}: download failed: {error}") from error
+        digest = _sha256_file(temp)
+        if digest != expected:
+            temp.unlink(missing_ok=True)
+            raise SourcesError(f"{entry.id}: sha256 mismatch for {url}: "
+                               f"expected {expected}, got {digest}")
+        os.replace(temp, archive)
     extract_root = pathlib.Path(tempfile.mkdtemp(prefix="phronesis-"))
     try:
         if url.endswith(".zip"):
-            _extract_zip_safe(target, extract_root)
+            _extract_zip_safe(archive, extract_root)
         elif url.endswith((".tar", ".tar.gz", ".tgz")):
-            with tarfile.open(target) as tar:
-                tar.extractall(extract_root, filter="data")
+            _extract_tar_safe(archive, extract_root)
         else:
             raise SourcesError(f"{entry.id}: {url} is not a .zip or .tar "
                                "archive (SPEC item 14.2.2.2)")
+        skill_dir = extract_root
+        subdir = install.get("subdir")
+        if subdir:
+            skill_dir = extract_root / subdir
+        if not skill_dir.is_dir():
+            raise SourcesError(f"{entry.id}: archive holds no {subdir!r} "
+                               "directory (SPEC item 14.2.2.2)")
     except SourcesError:
         shutil.rmtree(extract_root, ignore_errors=True)
         raise
-    skill_dir = extract_root
-    subdir = install.get("subdir")
-    if subdir:
-        skill_dir = extract_root / subdir
-    if not skill_dir.is_dir():
-        shutil.rmtree(extract_root, ignore_errors=True)
-        raise SourcesError(f"{entry.id}: archive holds no {subdir!r} "
-                           "directory (SPEC item 14.2.2.2)")
-    return skill_dir
+    return skill_dir, extract_root
+
+
+def _check_archive_size(members: int, total: int, url: str) -> None:
+    if members > MAX_ARCHIVE_MEMBERS:
+        raise SourcesError(f"{url}: {members} members exceed the "
+                           f"{MAX_ARCHIVE_MEMBERS} cap (audit 2.6.2)")
+    if total > MAX_EXTRACTED_BYTES:
+        raise SourcesError(f"{url}: {total} extracted bytes exceed the "
+                           f"{MAX_EXTRACTED_BYTES} cap (audit 2.6.2)")
+
+
+def _extract_tar_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
+    """A tar extraction under the data filter and the size caps."""
+    if not hasattr(tarfile, "data_filter"):
+        raise SourcesError("tar extraction needs Python 3.11.4 or newer "
+                           "(the data filter, audit item 4.3.2)")
+    with tarfile.open(archive) as tar:
+        members = tar.getmembers()
+        _check_archive_size(len(members),
+                            sum(max(m.size, 0) for m in members), str(archive))
+        tar.extractall(root, filter="data")
 
 
 def _extract_zip_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
-    """A zip extraction refusing absolute, .., and symlink members."""
+    """A zip extraction refusing absolute, .., and symlink members, under the caps."""
     with zipfile.ZipFile(archive) as zf:
-        for info in zf.infolist():
+        infos = zf.infolist()
+        _check_archive_size(len(infos), sum(i.file_size for i in infos), str(archive))
+        for info in infos:
             name = info.filename
             if name.startswith("/") or ".." in pathlib.PurePosixPath(name).parts:
                 raise SourcesError(f"archive member {name!r} escapes the "
@@ -456,58 +670,19 @@ def _extract_zip_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
         zf.extractall(root)
 
 
-def _git_run(clone_dir: pathlib.Path | None, arguments: list[str],
-             what: str) -> subprocess.CompletedProcess:
-    command = ["git", *(["-C", str(clone_dir)] if clone_dir else []), *arguments]
-    try:
-        run = subprocess.run(command, capture_output=True, text=True,
-                             check=False)
-    except OSError as error:
-        raise SourcesError(f"{what}: git cannot launch: {error}") from error
-    if run.returncode != 0:
-        raise SourcesError(f"{what}: {run.stderr.strip()}")
-    return run
-
-
-def _roller_ref(clone_dir: pathlib.Path) -> str | None:
-    """The repository's newest pin when the entry carries no ref (14.2.2.3)."""
-    for tag in ROLLER_TAGS:
-        run = subprocess.run(["git", "-C", str(clone_dir), "tag", "-l", tag],
-                             capture_output=True, text=True, check=False)
-        if run.stdout.strip() == tag:
-            return tag
-    return None  # stay on the repository's default branch
-
-
-def _fetch_git(entry: Entry) -> pathlib.Path:
-    """Clone an entry's repository and check out its ref (14.2.2.3).
-
-    Without an explicit ref the resolution order is the roller
-    tags (latest, then stable), else the default branch.
-    """
-    clone_dir = pathlib.Path(tempfile.mkdtemp(prefix="phronesis-git-")) / "repo"
-    try:
-        _git_run(None, ["clone", "--quiet", entry.install["url"], str(clone_dir)],
-                 f"{entry.id}: git clone of {entry.install['url']}")
-        ref = entry.install.get("ref") or _roller_ref(clone_dir)
-        if ref is not None:
-            _git_run(clone_dir, ["checkout", "--quiet", "--detach", ref],
-                     f"{entry.id}: git ref {ref!r}")
-    except SourcesError:
-        shutil.rmtree(clone_dir.parent, ignore_errors=True)
-        raise
-    return clone_dir
-
-
-def fetch(entry: Entry, feeds: list[Feed], environ=None) \
+def fetch(entry: Entry, feeds: list[Feed], environ=None, *,
+          refresh: bool = False, offline: bool = False) \
         -> tuple[registry.Skill, tempfile.TemporaryDirectory | None]:
     """Materialize the entry and read its live version (14.2.3, 14.3).
 
     Returns the Skill for the install plan and the temp directory
     holding a fetched copy (None for local entries); the caller
     keeps the directory alive for the copy and cleans up after.
+    refresh re-reads the origin; offline uses only the cache.
     """
     temp = None
+    scratch = None  # extraction root to delete once materialized
+    commit = None
     try:
         if entry.install["type"] == "local":
             if entry.local_dir is None \
@@ -516,15 +691,18 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None) \
                                    f"missing (SPEC item 14.2.2.1)")
             raw_dir = entry.local_dir
         elif entry.install["type"] == "archive":
-            raw_dir = _fetch_archive(entry, environ)
+            raw_dir, scratch = _fetch_archive(entry, environ, refresh, offline)
         else:
-            raw_dir = _fetch_git(entry)
+            if not entry.install.get("ref"):  # a moving tag or branch (audit 3.1.6)
+                _warn(f"{entry.id}: git install has no ref pinned; it follows "
+                      "the repository's newest tag or default branch")
+            raw_dir, commit = _git_clone_cached(
+                entry.install["url"], entry.install.get("ref"), True, environ,
+                refresh, offline, what=entry.id)
         temp = tempfile.TemporaryDirectory(prefix="phronesis-keep-")
         temp_root = pathlib.Path(temp.name)
         shutil.rmtree(temp_root / "skill", ignore_errors=True)
         skill_dir = _materialize(raw_dir, temp_root / "skill", entry)
-        if raw_dir.parent.name.startswith("phronesis-"):
-            shutil.rmtree(raw_dir.parent, ignore_errors=True)
         data = _validate_fetched(skill_dir, entry)
         skill = registry.Skill(name=str(data["name"]),
                                version=str(data["version"]),
@@ -533,28 +711,46 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None) \
                                source_dir=skill_dir,
                                source=entry.source,
                                group=entry.id.partition(".")[0],
-                               protected=entry.protected)
+                               protected=entry.protected,
+                               commit=commit)
     except BaseException:
         if temp is not None:
             temp.cleanup()
         raise
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
     return skill, temp
 
 
 def add_source(ref: str, environ: dict[str, str] | None = None) -> str:
-    """Validate a feed and register it; returns its name (SPEC 14.6)."""
+    """Validate a feed and register it under the lock; returns its name (SPEC 14.6)."""
     try:
-        text, _base = feed_text(ref, environ)
+        text, _base = feed_text(ref, environ, refresh=True)
     except (SourcesError, OSError, urllib.error.URLError) as error:
         raise SourcesError(f"cannot read the feed {ref!r}: {error}") \
             from error
     name, _entries = parse_feed(text, source_hint=ref)
-    rows = registered(environ)
-    if any(row["name"] == name for row in rows):
-        raise SourcesError(f"source {name!r} is already registered")
-    rows.append({"name": name, "ref": ref})
     path = sources_path(environ)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"sources": rows}, indent=2) + "\n",
-                    encoding="utf-8")
+    with state.locked(path):
+        rows = registered(environ)
+        if any(row["name"] == name for row in rows):
+            raise SourcesError(f"source {name!r} is already registered")
+        rows.append({"name": name, "ref": ref})
+        state.atomic_write(path, json.dumps({"sources": rows}, indent=2) + "\n")
     return name
+
+
+def remove_source(name: str, environ: dict[str, str] | None = None) -> None:
+    """Unregister a source by name under the lock (audit item 4.4.1).
+
+    Installed skills from the source stay installed; `update` then
+    reports them as no longer in any registered source.
+    """
+    path = sources_path(environ)
+    with state.locked(path):
+        rows = registered(environ)
+        kept = [row for row in rows if row["name"] != name]
+        if len(kept) == len(rows):
+            raise SourcesError(f"no registered source named {name!r}")
+        state.atomic_write(path, json.dumps({"sources": kept}, indent=2) + "\n")

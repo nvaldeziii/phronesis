@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to phronesis. The SPEC describes current behavior
+only; this file holds the history (audit item 5.2.2).
+
+## 0.17.0
+
+Fixes and implementations from `audit.md`, which reviewed 0.16.0.
+
+### Changed
+
+- Installs and updates are staged: the new tree is built beside the
+  target and renamed into place, so a failed run leaves the old tree
+  intact and no file a new version dropped survives (audit 2.2).
+- The state file and `sources.json` are written atomically under an
+  exclusive lock (`installed.lock`); each installed skill is recorded
+  as soon as it lands (audit 2.2.3, 2.3). The state file is schema 2.
+- A bare name that two sources share is an error that lists every
+  candidate; the id or `--source` picks one (audit 3.3). `catalog`
+  lists every source's entries rather than hiding collisions.
+- A name holds one id per harness and scope; `update` resolves each
+  installation by its recorded id (audit 2.4).
+- The bundle is no longer scanned at import; `registry.load_skills()`
+  scans on demand, so a bad bundled file cannot break every command
+  (audit 2.5).
+- Git URLs must be https. `file://` and local paths need
+  `PHRONESIS_ALLOW_LOCAL_GIT=1`; `ssh`, `git@`, `http`, and refs that
+  start with `-` are refused (audit 3.2).
+- Downloads time out after 20 seconds and are capped at 200 MB;
+  archives are capped at 10,000 members and 500 MB extracted (audit 2.6).
+- The default harness is the first one detected on the machine, else
+  `vibe` (audit 4.1.5).
+- Python 3.11.4 or newer is required (audit 4.3.2).
+
+### Added
+
+- A feed cache with a 24-hour TTL, `--offline`, and `source update`
+  (audit 2.1).
+- Blob-less git clones and a checkout cache reused while fresh (2.1.4).
+- Per-file hashes and a `content_sha256` for each install, the
+  resolved git commit, `verify` (exit 1 on a modified or missing
+  install), and local-edit warnings before an overwrite (audit 3.1,
+  3.4).
+- `export` and `import` for lock files (audit 4.4.4), `outdated`
+  (4.4.2), `source list`, `source remove` (4.4.1), and `--json` on the
+  listing verbs (4.4.3).
+- `-y` / `--yes`: confirm the plan, but fail on any protected-file
+  conflict instead of choosing (audit 4.4.5).
+- The `claude-code` harness and `--harness all` (audit 4.1).
+- JSON Schemas for the feed, `sources.json`, the state file, and the
+  lock file, under `schemas/` (audit 5.2.4).
+- Per-module coverage floors: 90 percent for `cli.py` and `sources.py`
+  (audit 5.2.5).
+- A GitHub Actions workflow that runs `autotest.py` on Linux, macOS,
+  and Windows with Python 3.11 to 3.13 (audit 4.2.5).
+
+### Fixed
+
+- Ctrl-C or a crash partway through an update no longer leaves a
+  half-updated skill (audit 2.2.2).
+- Download timeouts were defined but unused; they are now applied
+  (audit 2.6.1).
+- The Windows editor fallback is `notepad`, not `vi` (audit 4.3.3).
+
+## 0.16.0
+
+- The `protected` tag of a feed replaces the hardcoded `MEMORIES.md` rule.
+
+## 0.15.0
+
+- A mandatory `files` whitelist per feed entry (SPEC 14.2.1).
+
+## 0.14.0
+
+- The `phronesis_feed.json` convention, bare-repository refs, and
+  roller-tag ref defaults.
+
+## 0.13.0
+
+- `linux-server-hardening` moves to its own source repository.
+
+## 0.12.0
+
+- Source pipeline live-run fixes: `.git` stays out, and `update`
+  respects current versions.
+
+## 0.11.0
+
+- Sources: `source add` and the uniform feed pipeline; the builtin
+  bundle becomes the `builtin` source.

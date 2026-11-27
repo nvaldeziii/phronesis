@@ -19,8 +19,11 @@ def config(tmp_path, monkeypatch):
     """An isolated state file and an isolated vibe home."""
     monkeypatch.setenv("PHRONESIS_CONFIG", str(tmp_path / "cfg"))
     harnesses.HARNESS_REGISTRY["vibe"].home = tmp_path / "home"
+    # the claude-code home is empty, so detection falls back to vibe
+    harnesses.HARNESS_REGISTRY["claude-code"].home = tmp_path / "claude-home"
     yield tmp_path / "cfg"
     harnesses.HARNESS_REGISTRY["vibe"].home = None
+    harnesses.HARNESS_REGISTRY["claude-code"].home = None
 
 
 def run(capsys, *argv):
@@ -297,7 +300,7 @@ def test_install_older_version_shows_the_update_path(config, capsys, monkeypatch
     run(capsys, "install", "python-tdd", "-f")
     target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
               / "SKILL.md")
-    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
                       encoding="utf-8")
     code, out, _ = run(capsys, "install", "python-tdd")
@@ -314,7 +317,7 @@ def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
     memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
                 / "MEMORIES.md")
     memories.write_text("precious\n", encoding="utf-8")
-    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     target = memories.parent / "SKILL.md"
     target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
                       encoding="utf-8")
@@ -362,7 +365,7 @@ def test_update_path_draft_colorizes_the_installed_version(
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
     run(capsys, "install", "python-tdd", "-f")
-    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
               / "SKILL.md")
     target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
@@ -432,7 +435,7 @@ def test_update_refreshes_installed_skills(config, capsys):
     installed = (skills_root / "python-tdd" / "SKILL.md").read_text(
         encoding="utf-8")
     assert "-old one-" not in installed
-    assert installed == registry.SKILLS["python-tdd"].skill_md.read_text(
+    assert installed == registry.load_skills()["python-tdd"].skill_md.read_text(
         encoding="utf-8")
 
 
@@ -451,7 +454,7 @@ def test_update_heals_a_legacy_nested_copy(config, capsys):
     run(capsys, "install", "python-tdd", "-f")
     _record_older_version("python-tdd")
     legacy = skills_root / "python-tdd" / "python-tdd"
-    shutil.copytree(registry.SKILLS["python-tdd"].source_dir, legacy)
+    shutil.copytree(registry.load_skills()["python-tdd"].source_dir, legacy)
     code, _, _ = run(capsys, "update", "-f")
     assert code == 0
     assert not legacy.exists()
@@ -587,7 +590,7 @@ def test_list_with_nothing_installed(config, capsys):
 def test_list_shows_tracked_and_untracked(config, capsys):
     run(capsys, "install", "python-tdd", "-f")
     untracked = (config.parent / "home" / ".vibe" / "skills" / "memory")
-    shutil.copytree(registry.SKILLS["memory"].source_dir, untracked)
+    shutil.copytree(registry.load_skills()["memory"].source_dir, untracked)
     code, out, _ = run(capsys, "list")
     assert code == 0
     assert "python-tdd" in out and "builtin" in out
@@ -635,7 +638,7 @@ def test_list_of_untracked_project_scope(config, capsys, tmp_path,
     work = tmp_path / "work"
     (work / ".vibe" / "skills").mkdir(parents=True)
     monkeypatch.chdir(work)
-    shutil.copytree(registry.SKILLS["fiona"].source_dir,
+    shutil.copytree(registry.load_skills()["fiona"].source_dir,
                     work / ".vibe" / "skills" / "fiona")
     code, out, _ = run(capsys, "list")
     assert code == 0
@@ -745,10 +748,10 @@ def test_state_entries_unique_by_scope(config, capsys, tmp_path, monkeypatch):
 def test_installed_json_is_plain_json(config, capsys):
     run(capsys, "install", "python-tdd", "-f")
     data = json.loads(state.state_path().read_text(encoding="utf-8"))
-    assert set(data) == {"skills"}
-    assert set(data["skills"][0]) == {"name", "version", "harness", "scope",
-                                      "path", "source", "id", "protected",
-                                      "installed"}
+    assert set(data) == {"schema", "skills"}  # schema 2 (audit 3.1)
+    assert data["schema"] == state.SCHEMA
+    assert {"name", "version", "harness", "scope", "path", "source", "id",
+            "protected", "installed", "files", "content_sha256"} <= set(data["skills"][0])
     assert data["skills"][0]["source"] == "builtin"  # SPEC item 14.5
     assert data["skills"][0]["id"] == "builtin.python-tdd"
     assert data["skills"][0]["protected"] == ["MEMORIES.md"]  # 8.2, 14.2.1
@@ -812,7 +815,7 @@ def test_uninstall_refuses_a_name_mismatch(config, capsys):
 def test_uninstall_works_without_a_state_entry(config, capsys):
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     target.mkdir(parents=True)
-    body = registry.SKILLS["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     (target / "SKILL.md").write_text(body, encoding="utf-8")
     code, out, _ = run(capsys, "uninstall", "python-tdd")
     assert code == 0
@@ -835,7 +838,7 @@ def test_uninstall_of_unbundled_name_is_allowed(config, capsys):
 
 
 def test_every_bundled_skill_ships_a_memory_template():
-    for name, skill in registry.SKILLS.items():
+    for name, skill in registry.load_skills().items():
         assert (skill.source_dir / "MEMORIES.md").is_file(), name
 
 

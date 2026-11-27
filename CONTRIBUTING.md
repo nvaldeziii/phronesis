@@ -224,6 +224,24 @@ A source ref is also allowed to name the feed file directly
   ([SPEC.md section 12](./SPEC.md)). A published version is
   immutable: any change, even to the README, is a new version.
 
+## Implementation order
+
+How the code was built, moved here from the SPEC (audit item 5.2.3).
+The bottom-up order keeps every layer tested before its consumer exists:
+
+1. `registry.py`: front matter parsing and `Skill`, unit tested alone.
+2. `state.py`: the JSON load, save, record, and lock logic, with
+   roundtrip tests.
+3. `harnesses.py`: the interface, the vibe and claude-code harnesses,
+   and detection, tested against empty temporary home and project
+   directories.
+4. `formatting.py` and `completions.py`: the table rendering and the
+   completion candidate functions, tested as pure functions.
+5. `sources.py`: feeds, the cache, fetching, and the git and archive
+   policy, tested against local repositories and archives.
+6. `cli.py` last: the parser, dispatch, install, and update wiring the
+   parts above, with end-to-end tests through `main(argv)`.
+
 ## License
 
 By contributing you agree your work is released under the

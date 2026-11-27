@@ -45,7 +45,7 @@ def test_load_rejects_garbage(tmp_path):
 
 
 def test_record_replaces_same_entry_keeps_others():
-    skill = registry.SKILLS["python-tdd"]
+    skill = registry.load_skills()["python-tdd"]
     old = {"name": "python-tdd", "version": "1.0.0", "harness": "vibe",
            "scope": "project", "path": "/p/SKILL.md", "installed": "2026-01-01"}
     other = {"name": "other", "version": "9.9.9", "harness": "vibe",

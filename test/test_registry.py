@@ -34,8 +34,8 @@ def test_parse_frontmatter_rejects_malformed(text):
 
 
 def test_skills_loads_the_bundled_python_tdd():
-    assert "python-tdd" in registry.SKILLS
-    skill = registry.SKILLS["python-tdd"]
+    assert "python-tdd" in registry.load_skills()
+    skill = registry.load_skills()["python-tdd"]
     assert skill.version == "1.2.0"
     assert skill.category == "development"
     assert skill.description
@@ -46,24 +46,24 @@ def test_the_hardening_skill_moved_to_its_own_source():
     # moved 2026-11-20 to the nolivaldez source feed
     # (https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening);
     # the bundle serves it no more, and no category vanishes silently
-    assert "linux-server-hardening" not in registry.SKILLS
-    assert "security" not in registry.CATEGORIES
+    assert "linux-server-hardening" not in registry.load_skills()
+    assert "security" not in registry.categories()
 
 
 def test_categories_list_the_packed_skills():
-    assert "python-tdd" in registry.CATEGORIES[registry.SKILLS["python-tdd"].category]
-    assert registry.CATEGORIES[registry.SKILLS["python-tdd"].category] == ["python-tdd"]
+    assert "python-tdd" in registry.categories()[registry.load_skills()["python-tdd"].category]
+    assert registry.categories()[registry.load_skills()["python-tdd"].category] == ["python-tdd"]
 
 
 def test_skill_id_is_the_builtin_group_plus_name():
     # SPEC item 3.3.3: id is <group>.<name>, NOT the source; the
     # bundled group is `builtin` - a coincidence with the source name
-    for name, skill in registry.SKILLS.items():
+    for name, skill in registry.load_skills().items():
         assert skill.id == f"builtin.{name}"
         assert skill.group == "builtin"
 
 
 def test_skills_in_category_filters_by_label():
-    assert registry.skills_in_category("development") == {"python-tdd": registry.SKILLS["python-tdd"]}
+    assert registry.skills_in_category("development") == {"python-tdd": registry.load_skills()["python-tdd"]}
     assert registry.skills_in_category("security") == {}
     assert registry.skills_in_category("nonesuch") == {}

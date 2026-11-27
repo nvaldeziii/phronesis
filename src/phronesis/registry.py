@@ -1,7 +1,7 @@
-"""The bundled skill registry: front matter parsing and the SKILLS scan.
+"""The bundled skill registry: front matter parsing and the bundle scan.
 
-SPEC section 4. A malformed bundled skill raises at import so tests and
-CI catch it immediately (SPEC item 4.4).
+SPEC section 4. The scan runs on demand (load_skills), never at import,
+so one bad bundled file cannot break every command (audit item 2.5).
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ class Skill:
     source: str = "builtin"
     group: str = "builtin"
     protected: tuple[str, ...] = ()  # feed-tagged patterns (SPEC item 6.8)
+    commit: str | None = None  # the git commit a git install resolved to (audit 3.1)
 
     @property
     def skill_md(self) -> pathlib.Path:
@@ -123,13 +124,15 @@ def load_skills() -> dict[str, Skill]:
     return skills
 
 
-SKILLS = load_skills()
-
-CATEGORIES: dict[str, list[str]] = {}
-for _skill in SKILLS.values():
-    CATEGORIES.setdefault(_skill.category, []).append(_skill.name)
+def categories() -> dict[str, list[str]]:
+    """Category label -> bundled skill names, scanned on demand."""
+    out: dict[str, list[str]] = {}
+    for skill in load_skills().values():
+        out.setdefault(skill.category, []).append(skill.name)
+    return out
 
 
 def skills_in_category(category: str) -> dict[str, Skill]:
     """The skills with the category (SPEC item 3.1)."""
-    return {name: skill for name, skill in SKILLS.items() if skill.category == category}
+    return {name: skill for name, skill in load_skills().items()
+            if skill.category == category}
