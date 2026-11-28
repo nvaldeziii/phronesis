@@ -95,9 +95,104 @@ class ClaudeCodeHarness(Harness):
         return self._home() / ".claude"
 
 
+class ChatGPTHarness(Harness):
+    """ChatGPT's Codex agent: ~/.codex/skills and <project>/.codex/skills."""
+
+    name = "chatgpt"
+
+    def global_dir(self) -> pathlib.Path:
+        """~/.codex/skills, the user-scoped skill directory of Codex."""
+        return self._home() / ".codex" / "skills"
+
+    def project_dir(self, cwd: pathlib.Path) -> pathlib.Path:
+        """<cwd>/.codex/skills, the repo-scoped skill directory of Codex."""
+        return cwd / ".codex" / "skills"
+
+    def agent_dir(self) -> pathlib.Path:
+        """~/.codex, the Codex config directory; its presence means it is installed."""
+        return self._home() / ".codex"
+
+
+class HermesHarness(Harness):
+    """Hermes Agent: ~/.hermes/skills and <project>/.hermes/skills (SPEC item 5.9)."""
+
+    name = "hermes"
+
+    def global_dir(self) -> pathlib.Path:
+        """~/.hermes/skills, the primary, read-write skill directory of Hermes."""
+        return self._home() / ".hermes" / "skills"
+
+    def project_dir(self, cwd: pathlib.Path) -> pathlib.Path:
+        """<cwd>/.hermes/skills; Hermes loads it only after `hermes skills trust`."""
+        return cwd / ".hermes" / "skills"
+
+    def agent_dir(self) -> pathlib.Path:
+        """~/.hermes, the Hermes config directory; its presence means it is installed."""
+        return self._home() / ".hermes"
+
+
+class GeminiHarness(Harness):
+    """Gemini CLI: ~/.gemini/skills and <project>/.gemini/skills (SPEC item 5.10)."""
+
+    name = "gemini"
+
+    def global_dir(self) -> pathlib.Path:
+        """~/.gemini/skills, the user-level skill directory of Gemini CLI."""
+        return self._home() / ".gemini" / "skills"
+
+    def project_dir(self, cwd: pathlib.Path) -> pathlib.Path:
+        """<cwd>/.gemini/skills, the workspace skill directory of Gemini CLI."""
+        return cwd / ".gemini" / "skills"
+
+    def agent_dir(self) -> pathlib.Path:
+        """~/.gemini, the Gemini config directory; its presence means it is installed."""
+        return self._home() / ".gemini"
+
+
+class AntigravityHarness(Harness):
+    """Google Antigravity: ~/.gemini/config/skills and <project>/.agents/skills (SPEC item 5.11)."""
+
+    name = "antigravity"
+
+    def global_dir(self) -> pathlib.Path:
+        """~/.gemini/config/skills, shared by the Antigravity App and CLI."""
+        return self._home() / ".gemini" / "config" / "skills"
+
+    def project_dir(self, cwd: pathlib.Path) -> pathlib.Path:
+        """<cwd>/.agents/skills, the workspace skill directory of Antigravity."""
+        return cwd / ".agents" / "skills"
+
+    def agent_dir(self) -> pathlib.Path:
+        """~/.gemini/config, the Antigravity config directory; its presence means it is installed."""
+        return self._home() / ".gemini" / "config"
+
+
+class CopilotHarness(Harness):
+    """GitHub Copilot: ~/.copilot/skills and <project>/.github/skills (SPEC item 5.12)."""
+
+    name = "copilot"
+
+    def global_dir(self) -> pathlib.Path:
+        """~/.copilot/skills, the recommended personal skill directory."""
+        return self._home() / ".copilot" / "skills"
+
+    def project_dir(self, cwd: pathlib.Path) -> pathlib.Path:
+        """<cwd>/.github/skills, the repository skill directory."""
+        return cwd / ".github" / "skills"
+
+    def agent_dir(self) -> pathlib.Path:
+        """~/.copilot, the Copilot config directory; its presence means it is installed."""
+        return self._home() / ".copilot"
+
+
 HARNESS_REGISTRY.update({
     VibeHarness.name: VibeHarness(),
     ClaudeCodeHarness.name: ClaudeCodeHarness(),
+    ChatGPTHarness.name: ChatGPTHarness(),
+    HermesHarness.name: HermesHarness(),
+    GeminiHarness.name: GeminiHarness(),
+    AntigravityHarness.name: AntigravityHarness(),
+    CopilotHarness.name: CopilotHarness(),
 })
 
 

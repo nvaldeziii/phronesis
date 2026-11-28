@@ -13,6 +13,7 @@ VERSION_COLUMN_MIN_WIDTH = 7
 DESCRIPTION_INDENT = " " * 8
 MIN_WRAP_WIDTH = 40
 FALLBACK_WRAP_WIDTH = 80
+ELLIPSIS = "..."
 
 NAME_COLOR = "\033[32m"
 VERSION_COLOR = "\033[33m"
@@ -55,10 +56,27 @@ def column(items: list[str], minimum: int = 1) -> int:
     return max([minimum, *(len(item) for item in items)])
 
 
+def fit_install_line(line: str, width: int) -> str:
+    """One install line cut to the width: its path loses the front, keeping the end.
+
+    The line reads "<harness> <version> <path>"; the path is the last token.
+    A path that still does not fit keeps its last segments after "...".
+    """
+    room = width - len(DESCRIPTION_INDENT)
+    if len(line) <= room:
+        return line
+    head, _, path = line.rpartition(" ")
+    keep = room - len(head) - 1 - len(ELLIPSIS)
+    if not head or keep <= 0:
+        return line[:room]
+    tail = path[-keep:]
+    if "/" in tail:  # start the kept part at a path separator, as in .../.claude/...
+        tail = tail[tail.index("/"):]
+    return f"{head} {ELLIPSIS}{tail}"
+
+
 def wrapped_description(description: str, width: int) -> list[str]:
     """Description wrapped to width, indented 8 (SPEC item 3.3.4)."""
-    if "\n" in description:  # the install lines of list keep their own breaks
-        return [DESCRIPTION_INDENT + line for line in description.split("\n")]
     wrapper = textwrap.TextWrapper(width=max(width, MIN_WRAP_WIDTH),
                                    break_long_words=False, break_on_hyphens=False,
                                    initial_indent=DESCRIPTION_INDENT,
@@ -94,5 +112,8 @@ def format_list(version_line: str, skills: list) -> str:
             cell(skill.category, category_width, CATEGORY_COLOR),
             cell(skill.source, source_width),
         ]))
-        lines.extend(wrapped_description(skill.description, width))
+        if hasattr(skill, "install_lines"):  # list rows: one line per install
+            lines.extend(skill.install_lines(width))
+        else:
+            lines.extend(wrapped_description(skill.description, width))
     return "\n".join(lines)

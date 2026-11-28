@@ -15,6 +15,7 @@ from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 def config(tmp_path, monkeypatch):
     """An isolated state file and an isolated vibe home."""
     monkeypatch.setenv("PHRONESIS_CONFIG", str(tmp_path / "cfg"))
+    monkeypatch.setenv("COLUMNS", "400")  # wide enough that list paths are whole
     harnesses.HARNESS_REGISTRY["vibe"].home = tmp_path / "home"
     # the claude-code home is empty, so detection falls back to vibe
     harnesses.HARNESS_REGISTRY["claude-code"].home = tmp_path / "claude-home"
@@ -1049,7 +1050,7 @@ def test_list_json_keeps_one_entry_per_install(config, capsys):
     code, out, _ = run(capsys, "list", "--json")
     assert code == 0
     rows = [row for row in json.loads(out) if row["name"] == "python-tdd"]
-    assert len(rows) == 2
+    assert len(rows) == len(harnesses.HARNESS_REGISTRY)  # one per harness
 
 
 def test_list_gives_each_version_its_own_row(config, capsys):
@@ -1095,3 +1096,55 @@ def test_up_to_date_install_on_disk_is_recorded(config, capsys):
     assert len(recorded) == 1 and recorded[0]["name"] == "python-tdd"
     code, out, _ = run(capsys, "list")
     assert "untracked" not in out
+
+
+def test_list_cuts_a_long_install_path_to_the_width(config, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "60")
+    (config.parent / "claude-home" / ".claude").mkdir(parents=True)
+    run(capsys, "install", "python-tdd", "-f", "--harness", "claude-code")
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    line = next(line for line in out.splitlines() if line.startswith("        claude-code"))
+    assert len(line) <= 60
+    assert line.startswith("        claude-code 1.2.0 ...")
+    assert line.endswith("/.claude/skills/python-tdd")
+
+
+def test_bare_install_detects_chatgpt(config, capsys):
+    harnesses.HARNESS_REGISTRY["chatgpt"].home = config.parent / "chatgpt-home"
+    (config.parent / "chatgpt-home" / ".codex").mkdir(parents=True)  # detected
+    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    assert code == 0, err
+    assert (config.parent / "chatgpt-home" / ".codex" / "skills" / "python-tdd"
+            / "SKILL.md").is_file()
+
+
+def test_bare_install_detects_hermes(config, capsys):
+    harnesses.HARNESS_REGISTRY["hermes"].home = config.parent / "hermes-home"
+    (config.parent / "hermes-home" / ".hermes").mkdir(parents=True)  # detected
+    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    assert code == 0, err
+    assert (config.parent / "hermes-home" / ".hermes" / "skills" / "python-tdd"
+            / "SKILL.md").is_file()
+
+
+def test_bare_install_detects_gemini_and_antigravity(config, capsys):
+    harnesses.HARNESS_REGISTRY["gemini"].home = config.parent / "gemini-home"
+    harnesses.HARNESS_REGISTRY["antigravity"].home = config.parent / "antigravity-home"
+    (config.parent / "gemini-home" / ".gemini").mkdir(parents=True)
+    (config.parent / "antigravity-home" / ".gemini" / "config").mkdir(parents=True)
+    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    assert code == 0, err
+    assert (config.parent / "gemini-home" / ".gemini" / "skills" / "python-tdd"
+            / "SKILL.md").is_file()
+    assert (config.parent / "antigravity-home" / ".gemini" / "config" / "skills"
+            / "python-tdd" / "SKILL.md").is_file()
+
+
+def test_bare_install_detects_copilot(config, capsys):
+    harnesses.HARNESS_REGISTRY["copilot"].home = config.parent / "copilot-home"
+    (config.parent / "copilot-home" / ".copilot").mkdir(parents=True)  # detected
+    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    assert code == 0, err
+    assert (config.parent / "copilot-home" / ".copilot" / "skills" / "python-tdd"
+            / "SKILL.md").is_file()

@@ -11,7 +11,7 @@ from phronesis import cli, completions, registry, sources
 
 
 def test_harness_completer_lists_registered():
-    assert completions.harness_completer("") == ["claude-code", "vibe"]
+    assert completions.harness_completer("") == ["antigravity", "chatgpt", "claude-code", "copilot", "gemini", "hermes", "vibe"]
 
 
 def test_source_completer_lists_registered(tmp_path, monkeypatch):

@@ -12,6 +12,18 @@ only; this file holds the history (audit item 5.2.2).
 
 ## Unreleased
 
+### Added
+
+- The `chatgpt` harness (Codex, `~/.codex/skills`, detected from
+  `~/.codex`), so `--harness chatgpt` and a bare install reach it.
+- The `hermes` harness (Hermes Agent, `~/.hermes/skills`, detected from
+  `~/.hermes`), so `--harness hermes` and a bare install reach it.
+- The `gemini` harness (Gemini CLI, `~/.gemini/skills`) and the
+  `antigravity` harness (`~/.gemini/config/skills`, project
+  `.agents/skills`).
+- The `copilot` harness (GitHub Copilot, `~/.copilot/skills`, project
+  `.github/skills`).
+
 ### Changed
 
 - A bare `install` (no `--harness`) targets every harness detected on
@@ -19,7 +31,8 @@ only; this file holds the history (audit item 5.2.2).
 - `list` shows one row per skill. Each install is a line under it with
   its harness and version (`claude-code 1.1.0 <path>`); a column that
   differs across installs reads `mixed`. `list --json` still lists one
-  entry per install.
+  entry per install. A path too long for the terminal keeps its end
+  and gets a leading `...`.
 
 ## 0.17.0
 

@@ -301,10 +301,28 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **5.5** A new harness adds one class and one `HARNESS_REGISTRY` entry;
   the CLI, table, tests, and state file do not change.
 - **5.6** Detection: `detect()` is true when the agent's own config
-  directory exists (`~/.vibe` for vibe, `~/.claude` for claude-code).
+  directory exists (`~/.vibe` for vibe, `~/.claude` for claude-code,
+  `~/.codex` for chatgpt, `~/.hermes` for hermes).
 - **5.7** The `claude-code` harness targets Claude Code:
   `global_dir()` is `~/.claude/skills`, `project_dir(cwd)` is
   `<cwd>/.claude/skills`, and skills install as `<dir>/<name>/SKILL.md`.
+- **5.8** The `chatgpt` harness targets ChatGPT's Codex agent:
+  `global_dir()` is `~/.codex/skills`, `project_dir(cwd)` is
+  `<cwd>/.codex/skills`, and skills install as `<dir>/<name>/SKILL.md`.
+- **5.9** The `hermes` harness targets Hermes Agent: `global_dir()` is
+  `~/.hermes/skills`, `project_dir(cwd)` is `<cwd>/.hermes/skills`
+  (Hermes loads it only after `hermes skills trust`), detection is
+  `~/.hermes`, and skills install as `<dir>/<name>/SKILL.md`.
+- **5.10** The `gemini` harness targets Gemini CLI: `global_dir()` is
+  `~/.gemini/skills`, `project_dir(cwd)` is `<cwd>/.gemini/skills`,
+  detection is `~/.gemini`. Antigravity CLI also reads `~/.gemini/skills`.
+- **5.11** The `antigravity` harness targets Google Antigravity:
+  `global_dir()` is `~/.gemini/config/skills`, `project_dir(cwd)` is
+  `<cwd>/.agents/skills`, detection is `~/.gemini/config`. The same
+  `~/.gemini` directory holds Gemini CLI, so one machine can match both.
+- **5.12** The `copilot` harness targets GitHub Copilot: `global_dir()`
+  is `~/.copilot/skills`, `project_dir(cwd)` is `<cwd>/.github/skills`,
+  and detection is `~/.copilot`.
 
 ## 6. Install and project
 

@@ -30,9 +30,11 @@ else:  # pragma: no cover - only hit without argcomplete
 from phronesis import completions, harnesses, registry, sources, state, version
 from phronesis.formatting import (
     CATEGORY_COLOR,
+    DESCRIPTION_INDENT,
     NAME_COLOR,
     VERSION_COLOR,
     colorize,
+    fit_install_line,
     format_list,
 )
 
@@ -858,11 +860,11 @@ class InstalledRow:
     installs: list[tuple[str, str, pathlib.Path]] = dataclasses.field(
         default_factory=list)  # (harness, version, path), set by grouped_rows
 
-    @property
-    def description(self) -> str:
-        """The lines under the row: one per install, harness and version inline."""
-        return "\n".join(f"{harness} {version} {path}"
-                          for harness, version, path in self.installs)
+    def install_lines(self, width: int) -> list[str]:
+        """One line per install, harness and version inline, cut to the width."""
+        return [DESCRIPTION_INDENT + fit_install_line(
+                    f"{harness} {version} {path}", width)
+                for harness, version, path in self.installs]
 
 
 def merged(values) -> str:
