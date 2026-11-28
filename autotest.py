@@ -1,30 +1,30 @@
-"""Run every phronesis check: syntax, lint, frontmatter, and markdown.
+"""Run every phronesis check: sanity, the daedalus linter, frontmatter, and pytest.
 
-Single entry point for local runs and CI.
+Single entry point for local runs and CI. The lint checks (Python syntax
+and style, shell scripts, markdown) are the daedalus linter's ``all``
+run over the whole repository (SPEC 9.7).
 
 Usage:
     .venv/bin/python autotest.py               # every check
     .venv/bin/python autotest.py frontmatter   # only the named checks
 """
 import argparse
-import ast
 import concurrent.futures
 import fnmatch
-import functools
 import json
 import logging
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
-import pycodestyle
 import yaml
-from pymarkdown.api import PyMarkdownApi
+from daedalus.linter import api as linter_api
+from daedalus.linter.base import LinterError
+from daedalus.linter.report import format_all
 
 logger = logging.getLogger(__name__)
 
@@ -34,15 +34,11 @@ SKIP_DIRS = frozenset({
     ".git", ".venv", "venv", ".cache", ".pytest_cache", ".ruff_cache",
     "__pycache__", "htmlcov", "node_modules", "build", "dist",
 })
-SHELL_SUFFIXES = (".sh", ".bash")
 CRLF_SUFFIXES = (".bat",)
-SHELL_SHEBANG = re.compile(rb"^#!.*\b(ba|da|k|z)?sh\b")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 CATEGORY = re.compile(r"^[a-z][a-z0-9-]*$")
 PRIVATE_KEY = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 FRONTMATTER_KEYS = ("name", "version", "description", "category")
-PYCODESTYLE_IGNORE = ["E501", "E121", "E123", "E126", "E226", "E24", "E704", "W503", "W504"]
-MARKDOWN_IGNORE = frozenset({"md013", "md033"})
 MAX_FILE_SIZE = 2_000_000
 MIN_COVERAGE_PERCENT = 90
 # per-module floors: the modules that run rmtree and write user state (audit 5.2.5)
@@ -59,46 +55,27 @@ def iter_files(root: pathlib.Path, suffixes: tuple[str, ...]) -> list[pathlib.Pa
     return sorted(found)
 
 
-def is_shell_script(path: pathlib.Path) -> bool:
-    """A *.sh / *.bash file, or a suffixless file with a shell shebang."""
-    if path.suffix in SHELL_SUFFIXES:
-        return True
-    if path.suffix:
-        return False
-    with path.open("rb") as stream:
-        return SHELL_SHEBANG.match(stream.readline()) is not None
+def run_linter(root: pathlib.Path = REPO_ROOT) -> int:
+    """Lint the whole repository with the daedalus linter, every check (SPEC 9.7).
 
+    Runs ``daedalus.linter.api.run("all")`` in process; the settings come
+    from ``daedalus-lint.json`` at the root. The report is printed the
+    way ``daedalus linter all`` prints it.
 
-def check_python_syntax(path: pathlib.Path) -> int:
-    """Return 1 when the Python file does not parse."""
+    Args:
+        root: repository root to lint.
+
+    Returns:
+        The number of checks with an error violation, or 1 when the
+        linter itself fails (a broken settings file, a tool error).
+    """
     try:
-        ast.parse(path.read_bytes(), filename=str(path))
-    except (SyntaxError, ValueError) as error:
-        logger.error(" [FAIL] python syntax %s: %s", path, error)
+        result = linter_api.run("all", [root])
+    except LinterError as error:
+        logger.error(" [FAIL] linter: %s", error)
         return 1
-    return 0
-
-
-def check_pycodestyle(paths: list[pathlib.Path]) -> int:
-    """Return the number of PEP 8 violations in paths."""
-    style_guide = pycodestyle.StyleGuide(ignore=PYCODESTYLE_IGNORE, show_source=True)
-    return style_guide.check_files([str(path) for path in paths]).total_errors
-
-
-def check_shell(path: pathlib.Path) -> int:
-    """Return 1 when shellcheck reports a problem or is missing."""
-    shellcheck = shutil.which("shellcheck")
-    if shellcheck is None:
-        logger.error(" [FAIL] shellcheck not found; run: pip install -r requirements.txt")
-        return 1
-    result = subprocess.run(
-        [shellcheck, "--external-sources", str(path)],
-        capture_output=True, text=True, check=False,
-    )
-    if result.returncode != 0:
-        logger.error(" [FAIL] shellcheck %s\n%s%s", path, result.stdout, result.stderr)
-        return 1
-    return 0
+    print(format_all(result))
+    return len(result.failing)
 
 
 def parse_frontmatter(path: pathlib.Path) -> dict | None:
@@ -154,22 +131,6 @@ def check_skills_dir() -> int:
     return errors
 
 
-def check_markdown(paths: list[pathlib.Path]) -> int:
-    """Markdownlint failure count, minus MARKDOWN_IGNORE; YAML front matter allowed."""
-    errors = 0
-    for path in paths:
-        api = PyMarkdownApi().enable_extension_by_identifier("front-matter")
-        # a 'title' key in front matter is not an implicit second h1 (SPEC item 9.6)
-        api.set_string_property("plugins.md025.front_matter_title", "^$")
-        for failure in api.scan_path(str(path)).scan_failures:
-            if failure.rule_id.lower() in MARKDOWN_IGNORE:
-                continue
-            errors += 1
-            logger.error(" [FAIL] markdown %s:%s [%s] %s", path, failure.line_number,
-                         failure.rule_id, failure.rule_description)
-    return errors
-
-
 def check_line_ending(path: pathlib.Path) -> int:
     """Text files must be LF, CRLF_SUFFIXES files CRLF; binary files are skipped."""
     data = path.read_bytes()
@@ -208,12 +169,6 @@ def run_sanity() -> int:
     checks = (check_line_ending, check_private_key, check_file_size)
     all_files = iter_files(REPO_ROOT, ("",))
     return sum(check(path) for path in all_files for check in checks)
-
-
-def run_shellcheck() -> int:
-    """shellcheck every shell script, including suffixless launchers."""
-    candidates = iter_files(REPO_ROOT, (*SHELL_SUFFIXES, ""))
-    return sum(check_shell(path) for path in candidates if is_shell_script(path))
 
 
 def run_frontmatter() -> int:
@@ -306,16 +261,6 @@ def check_builtin_feed() -> int:
     return errors
 
 
-def run_each(check, suffixes: tuple[str, ...]) -> int:
-    """Apply a per-file check to every repo file with a suffix."""
-    return sum(check(path) for path in iter_files(REPO_ROOT, suffixes))
-
-
-def run_on_all(check, suffixes: tuple[str, ...]) -> int:
-    """Apply a list check to every repo file with a suffix."""
-    return check(iter_files(REPO_ROOT, suffixes))
-
-
 def check_module_coverage(report: pathlib.Path) -> int:
     """Each floored module meets its own coverage floor, from the JSON report."""
     files = json.loads(report.read_text(encoding="utf-8"))["files"]
@@ -355,12 +300,9 @@ def all_checks() -> dict:
     """The checks by name, in run order."""
     return {
         "sanity": run_sanity,
-        "python_syntax": functools.partial(run_each, check_python_syntax, (".py",)),
-        "pycodestyle": functools.partial(run_on_all, check_pycodestyle, (".py",)),
-        "shellcheck": run_shellcheck,
+        "linter": run_linter,
         "frontmatter": run_frontmatter,
         "builtin_feed": check_builtin_feed,
-        "markdown": functools.partial(run_on_all, check_markdown, (".md",)),
         "pytest": run_pytest,
     }
 

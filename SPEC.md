@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.17.0
+version: 0.18.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -540,9 +540,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 
 - **9.1** `autotest.py` is the single entry point and runs every check
   in parallel; any check failing fails the run (exit 1).
-- **9.2** `sanity`, `python_syntax`, `pycodestyle`, `shellcheck`,
-  `frontmatter`, and `markdown` cover every script and markdown file
-  in the repository as in the daedalus spec.
+- **9.2** `sanity`, `linter`, `frontmatter`, and `builtin_feed` cover
+  every script, skill, and markdown file in the repository. `linter`
+  is item 9.7; `frontmatter` and `builtin_feed` are the skill rules
+  of the daedalus spec.
 - **9.3** `frontmatter` requires the SPEC item 4.2 keys, checks the
   SPEC item 4.3 formats on every `skill/<name>/SKILL.md`, and fails
   when a skill directory lacks `MEMORIES.md` (SPEC item 4.7).
@@ -552,10 +553,20 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **9.5** `requirements.txt` pins the check dependencies and the test
   dependencies; the runtime dependencies live in `pyproject.toml`
   (SPEC item 10.2).
-- **9.6** The markdown check configures md025's `front_matter_title`
-  search with a pattern that never matches, so a `title` key in
-  skill front matter is not an implicit second top-level heading;
-  a genuine duplicate h1 still fails the check.
+- **9.6** The linter's markdown check keeps md025's `front_matter_title`
+  search on a pattern that never matches (daedalus defaults), so a
+  `title` key in skill front matter is not an implicit second
+  top-level heading; a genuine duplicate h1 still fails. `daedalus-lint.json`
+  sets md024 `siblings_only`, so the repeated `Added` and `Changed`
+  headings of each changelog release pass.
+- **9.7** `linter` runs `daedalus.linter.api.run("all")` in process over
+  the whole repository, with the settings of `daedalus-lint.json`:
+  markdown, frontmatter, ruff, pycustom, json, fences, htmljs, and
+  shellcheck. The daedalus linter is a declared dependency
+  (`pyproject.toml`), pinned to the daedalus commit that
+  fiona-assistant pins. The gate fails when any check has an error
+  violation, and prints the report the way `daedalus linter all`
+  prints it (`autotest.py` `run_linter`).
 
 ## 10. Packaging
 

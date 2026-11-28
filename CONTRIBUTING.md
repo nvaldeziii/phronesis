@@ -1,6 +1,6 @@
 ---
 name: phronesis-contributing
-version: 0.17.0
+version: 0.18.0
 description: How to build, test, and release phronesis.
 title: Contributing to phronesis
 ---
@@ -204,15 +204,13 @@ A source ref is also allowed to name the feed file directly
 `autotest.py <check>` runs one check; without arguments it runs all:
 
 - `sanity` — LF line endings, no private keys, file size limit
-- `python_syntax` — `.py` files parse
-- `pycodestyle` — PEP 8 on `.py` files
-- `shellcheck` — shell scripts lint clean
+- `linter` — `daedalus linter all` over the repository: markdown,
+  frontmatter, ruff, pycustom, json, fences, htmljs, and shellcheck
+  (settings in `daedalus-lint.json`)
 - `frontmatter` — YAML header valid, `name`, `version`, and `category`
   correct
 - `builtin_feed` — `skill/builtin.json` lists exactly the bundled
   skills, matching id, name, description, and category, no version
-- `markdown` — markdownlint (`md013` line length and `md033` inline
-  HTML are ignored)
 - `pytest` — the suite in `test/`, coverage floor 75 percent
 
 ## Style

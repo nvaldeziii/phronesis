@@ -143,19 +143,16 @@ and install with `phronesis install nolivaldez.linux-server-hardening`.
 `autotest.py` verifies every script and markdown file in the repo:
 
 - **sanity** — LF line endings, no committed private keys, file size limit
-- **python_syntax** — every `.py` file parses (`ast.parse`)
-- **pycodestyle** — PEP 8 style on every `.py` file
-- **shellcheck** — every shell script (`.sh`, `.bash`, or shebang)
+- **linter** — `daedalus linter all` over the whole repository (the
+  daedalus linter, a declared dependency): markdown, frontmatter,
+  ruff, pycustom, json, fences, htmljs, and shellcheck, with the
+  settings in `daedalus-lint.json`
 - **builtin_feed** — `skill/builtin.json` (the packaged `builtin`
   source feed) lists exactly the bundled skills, with matching
   id, name, description, and category, and no `version` key
 - **frontmatter** — every `skill/<name>/SKILL.md` carries a `---` fenced
   YAML header with `name`, `version`, `description`, `category`; `name`
   matches the directory, `version` is `x.y.z`, `category` is kebab
-- **markdown** — markdownlint on every `.md` file, via `pymarkdownlnt`
-  with front-matter support; `md013` (line length) and `md033` (inline
-  HTML) are ignored, and md025 treats front-matter `title` keys as
-  headings off, so skills with a `title` plus one `#` stay clean
 - **pytest** — the suite in `test/`: 90 percent coverage for the package,
   and 90 percent for `cli.py` and `sources.py` on their own
 

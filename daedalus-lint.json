@@ -2,6 +2,11 @@
   "markdown": {
     "frontmatter": {
       "ignore_file": ["README.md"]
+    },
+    "pymarkdown": {
+      "md024": {
+        "siblings_only": true
+      }
     }
   }
 }

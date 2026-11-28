@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.17.0
+version: 0.18.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,18 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.18.0
+
+### Changed
+
+- The lint checks of `autotest.py` (`python_syntax`, `pycodestyle`,
+  `shellcheck`, `markdown`) are one `linter` check: `daedalus linter all`
+  over the whole repository, through the imported `daedalus.linter` API.
+  The daedalus linter is a dependency, pinned to the same daedalus commit
+  as fiona-assistant (SPEC 9.6, 9.7).
+- `daedalus-lint.json` allows repeated changelog headings (md024
+  `siblings_only`).
 
 ## Unreleased
 
