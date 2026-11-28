@@ -563,8 +563,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   the whole repository, with the settings of `daedalus-lint.json`:
   markdown, frontmatter, ruff, pycustom, json, fences, htmljs, and
   shellcheck. The daedalus linter is a declared dependency
-  (`pyproject.toml`), pinned to the daedalus commit that
-  fiona-assistant pins. The gate fails when any check has an error
+  (`pyproject.toml`), required from PyPI as `daedalus-tools>=0.29.0,<1`
+  (a direct git reference blocks the PyPI upload, item 12.2). The gate fails when any check has an error
   violation, and prints the report the way `daedalus linter all`
   prints it (`autotest.py` `run_linter`).
 
@@ -602,7 +602,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   with the tags it actually carries printed; missing
   `python -m build` or `python -m twine` is exit 5 with the
   `pipx inject phronesis build twine` hint; a version already on PyPI,
-  or a PyPI that cannot be reached, is exit 6 (never publish blind).
+  or a PyPI that cannot be reached, is exit 6 (never publish blind); a
+  `[project] dependencies` entry that is a direct reference
+  (`name @ url`) is exit 10 with the entry printed, because PyPI
+  rejects such an upload with `400 Bad Request`.
 - **12.3** The tag guard lists the tags on HEAD and accepts
   `v<version>` among them, so the `stable` and `latest` roller tags
   on the same commit never trip it.

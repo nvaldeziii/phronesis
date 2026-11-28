@@ -37,6 +37,7 @@ EXIT_PYPI = 6
 EXIT_BUILD = 7
 EXIT_CHECK = 8
 EXIT_UPLOAD = 9
+EXIT_DIRECT_REF = 10
 
 PY = sys.executable
 
@@ -54,6 +55,14 @@ def read_project(pyproject: pathlib.Path) -> tuple[str, str]:
     project = tomllib.loads(
         pyproject.read_text(encoding="utf-8"))["project"]
     return project["name"], project["version"]
+
+
+def direct_references(dependencies: list[str]) -> list[str]:
+    """The dependency entries that are direct references (``name @ url``).
+
+    PyPI rejects an upload whose metadata carries one (400 Bad Request).
+    """
+    return [dep for dep in dependencies if " @ " in dep]
 
 
 def run_in_cwd(cmd: list[str],
@@ -104,7 +113,7 @@ def cmd_publish(args: argparse.Namespace, run_cmd=None,
         Exit code: 0 checked (or uploaded); 2 no checkout; 3 dirty
         tree; 4 tag missing; 5 tooling missing; 6 version on PyPI or
         PyPI unreachable; 7 build failed; 8 twine check failed;
-        9 upload failed.
+        9 upload failed; 10 direct-reference dependency.
     """
     if run_cmd is None:
         run_cmd = run_in_cwd
@@ -116,6 +125,14 @@ def cmd_publish(args: argparse.Namespace, run_cmd=None,
                      "beside %s", __file__)
         return EXIT_NO_REPO
     name, version = read_project(root / "pyproject.toml")
+    project = tomllib.loads(
+        (root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    direct = direct_references(project.get("dependencies", []))
+    if direct:
+        LOGGER.error("PyPI rejects direct-reference dependencies (400 Bad "
+                     "Request); require a released version instead: %s",
+                     ", ".join(direct))
+        return EXIT_DIRECT_REF
     code, output = run_cmd(["git", "status", "--porcelain"], cwd=root)
     if code != 0 or output.strip():
         LOGGER.error("working tree is dirty (or git failed); commit "

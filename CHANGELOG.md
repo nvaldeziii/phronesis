@@ -17,8 +17,11 @@ only; this file holds the history (audit item 5.2.2).
 - The lint checks of `autotest.py` (`python_syntax`, `pycodestyle`,
   `shellcheck`, `markdown`) are one `linter` check: `daedalus linter all`
   over the whole repository, through the imported `daedalus.linter` API.
-  The daedalus linter is a dependency, pinned to the same daedalus commit
-  as fiona-assistant (SPEC 9.6, 9.7).
+  The daedalus linter is a dependency from PyPI, `daedalus-tools>=0.29.0,<1`
+  (SPEC 9.6, 9.7).
+- `publish.py` refuses a direct-reference dependency (`name @ url`) with
+  exit 10 before building: PyPI rejects such an upload with
+  `400 Bad Request` (SPEC 12.2).
 - `daedalus-lint.json` allows repeated changelog headings (md024
   `siblings_only`).
 

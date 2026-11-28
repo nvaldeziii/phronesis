@@ -191,3 +191,35 @@ def test_upload_selects_exactly_this_version():
     assert len(upload) == 1
     sdist, wheel = publish.artifact_names("phronesis", version)
     assert upload[0][-2:] == [f"dist/{sdist}", f"dist/{wheel}"]
+
+
+def test_direct_reference_dependency_stops(tmp_path, monkeypatch):
+    """A `name @ url` dependency is exit 10 before any build (SPEC 12.2)."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[project]\nname = "phronesis"\nversion = "9.9.9"\n'
+        'dependencies = ["pyyaml>=6.0", '
+        '"daedalus-tools @ git+https://example.invalid/d.git@abc"]\n',
+        encoding="utf-8")
+    monkeypatch.setattr(publish, "find_repo_root", lambda: tmp_path)
+    calls = []
+    code = publish.cmd_publish(
+        publish.parse_args([]), clean_runner("9.9.9", calls),
+        fetch_status=lambda url: 404)
+    assert code == publish.EXIT_DIRECT_REF
+    assert not any(cmd[1:3] == ["-m", "build"] for cmd, _cwd in calls)
+
+
+def test_direct_references_lists_only_url_entries():
+    """Plain specifiers and markers are not direct references."""
+    deps = ["pyyaml>=6.0", "argcomplete>=3.3; python_version >= '3.11'",
+            "x @ file:///tmp/x"]
+    assert publish.direct_references(deps) == ["x @ file:///tmp/x"]
+
+
+def test_this_repo_has_no_direct_references():
+    """The shipped pyproject can be uploaded to PyPI (SPEC 9.7, 12.2)."""
+    root = publish.find_repo_root()
+    project = publish.tomllib.loads(
+        (root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert publish.direct_references(project["dependencies"]) == []
