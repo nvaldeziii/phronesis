@@ -10,6 +10,17 @@ title: phronesis changelog
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
 
+## Unreleased
+
+### Changed
+
+- A bare `install` (no `--harness`) targets every harness detected on
+  the machine, not only the first one; `vibe` when none is detected.
+- `list` shows one row per skill. Each install is a line under it with
+  its harness and version (`claude-code 1.1.0 <path>`); a column that
+  differs across installs reads `mixed`. `list --json` still lists one
+  entry per install.
+
 ## 0.17.0
 
 Fixes and implementations from `audit.md`, which reviewed 0.16.0.

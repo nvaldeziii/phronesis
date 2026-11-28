@@ -156,7 +156,7 @@ def build_parser() -> PhronesisParser:
                          ).completer = completions.source_completer
     install.add_argument("--harness", metavar="<name>", default=None,
                          choices=harness_names,
-                         help="target harness, or 'all' (default: the first "
+                         help="target harness, or 'all' (default: every "
                               "harness detected on this machine, else vibe)"
                          ).completer = completions.harness_completer
     uninstall = verbs.add_parser("uninstall", help="remove an installed skill")
@@ -410,6 +410,13 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
         print(line)
         if edits:
             print(f"  local edits will be overwritten: {', '.join(edits)}")
+    for kind, _line, skill, _existing, _edits in rows:  # adopt an untracked copy
+        if kind == "uptodate" and _find_recorded(
+                recorded_entries, skill.name, harness.name, scope) is None:
+            skill_md = root / skill.name / "SKILL.md"
+            state.record_one(skill, harness.name, scope, skill_md,
+                             files=state.tree_files(skill_md.parent),
+                             commit=skill.commit, path=path)
     actions = [row for row in rows if row[0] != "uptodate"]
     if not actions:  # SPEC item 6.13
         print("nothing to install")
@@ -847,11 +854,39 @@ class InstalledRow:
     category: str
     source: str
     skill_dir: pathlib.Path
+    harness: str = ""
+    installs: list[tuple[str, str, pathlib.Path]] = dataclasses.field(
+        default_factory=list)  # (harness, version, path), set by grouped_rows
 
     @property
     def description(self) -> str:
-        """The line under the row: the installed directory path."""
-        return str(self.skill_dir)
+        """The lines under the row: one per install, harness and version inline."""
+        return "\n".join(f"{harness} {version} {path}"
+                          for harness, version, path in self.installs)
+
+
+def merged(values) -> str:
+    """The one value all installs share, else 'mixed' (list shows one row per skill)."""
+    unique = sorted(set(values))
+    return unique[0] if len(unique) == 1 else "mixed"
+
+
+def grouped_rows(rows: list[InstalledRow]) -> list[InstalledRow]:
+    """One row per skill name; each install's harness and version go on its own line."""
+    groups: dict[str, list[InstalledRow]] = {}
+    for row in rows:
+        groups.setdefault(row.name, []).append(row)
+    result = []
+    for name, members in groups.items():
+        result.append(InstalledRow(
+            name=name,
+            id=merged(m.id for m in members),
+            version=merged(m.version for m in members),
+            category=merged(m.category for m in members),
+            source=merged(m.source for m in members),
+            skill_dir=members[0].skill_dir,
+            installs=[(m.harness or "-", m.version, m.skill_dir) for m in members]))
+    return result
 
 
 def tracked_row(entry: dict, feed_by_name: dict) -> InstalledRow:
@@ -870,7 +905,7 @@ def tracked_row(entry: dict, feed_by_name: dict) -> InstalledRow:
             category = str(data["category"])
         except (registry.RegistryError, OSError):
             pass
-    return InstalledRow(name=entry["name"],
+    return InstalledRow(harness=entry.get("harness", ""), name=entry["name"],
                         id=entry.get("id") or (catalog_entry.id
                                                if catalog_entry is not None
                                                else entry["name"]),
@@ -909,7 +944,7 @@ def untracked_rows() -> list[InstalledRow]:
                     continue
                 if data is None or str(data.get("name", "")) != item.name:
                     continue
-                rows.append(InstalledRow(name=item.name,
+                rows.append(InstalledRow(harness=harness.name, name=item.name,
                                          id=item.name,
                                          version=str(data.get("version")
                                                      or "unknown"),
@@ -936,7 +971,7 @@ def list_installed(offline: bool = False, as_json: bool = False) -> int:
     if not rows:
         print("nothing installed")
         return 0
-    print(format_list(f"Phronesis Version: {version()}", rows))
+    print(format_list(f"Phronesis Version: {version()}", grouped_rows(rows)))
     return 0
 
 
@@ -1047,7 +1082,8 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb == "install":
         feeds = sources.load_feeds(offline=offline)
         entry = resolve_entry(parsed.skill, feeds, parsed.source)
-        targets = harnesses.targets(parsed.harness or harnesses.default_name())
+        targets = harnesses.targets(parsed.harness) if parsed.harness \
+            else harnesses.default_targets()
         scope = "project" if parsed.project else "global"
         skill, temp = sources.fetch(entry, feeds, offline=offline)
         try:

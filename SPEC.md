@@ -287,9 +287,11 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **5.2** `HARNESS_REGISTRY: dict[str, Harness]` maps names to instances;
   `--harness <name>` picks from it. Unknown harness exits 2 with the
   available names on stderr.
-- **5.3** `--harness` defaults to the first harness detected on the
-  machine (SPEC item 5.6), else `vibe`; `--harness all` targets every
-  registered harness. The default changes only in a minor release.
+- **5.3** A bare `install` (no `--harness`) targets every harness
+  detected on the machine (SPEC item 5.6), else `vibe`; `--harness all`
+  targets every registered harness. `uninstall` without `--harness`
+  still uses the first detected harness. The default changes only in a
+  minor release.
 - **5.4** The `vibe` harness targets Mistral Vibe:
   - **5.4.1** `global_dir()` is `~/.vibe/skills`.
   - **5.4.2** `project_dir(cwd)` is `<cwd>/.vibe/skills`.

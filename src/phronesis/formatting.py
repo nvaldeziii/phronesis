@@ -57,6 +57,8 @@ def column(items: list[str], minimum: int = 1) -> int:
 
 def wrapped_description(description: str, width: int) -> list[str]:
     """Description wrapped to width, indented 8 (SPEC item 3.3.4)."""
+    if "\n" in description:  # the install lines of list keep their own breaks
+        return [DESCRIPTION_INDENT + line for line in description.split("\n")]
     wrapper = textwrap.TextWrapper(width=max(width, MIN_WRAP_WIDTH),
                                    break_long_words=False, break_on_hyphens=False,
                                    initial_indent=DESCRIPTION_INDENT,

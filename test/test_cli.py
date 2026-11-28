@@ -1019,3 +1019,79 @@ def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
     assert "0.9.0" in out
     row = next(line for line in out.splitlines() if line.startswith("homemade"))
     assert " - " in row  # the missing category renders as a dash cell
+
+
+# --- bare install targets every detected harness; list groups installs
+
+
+def test_bare_install_targets_every_detected_harness(config, capsys):
+    (config.parent / "claude-home" / ".claude").mkdir(parents=True)  # detected
+    (config.parent / "home" / ".vibe").mkdir(parents=True)  # detected too
+    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    assert code == 0, err
+    assert (config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md").is_file()
+    assert (config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
+            / "SKILL.md").is_file()
+
+
+def test_list_shows_one_row_per_skill_with_every_path(config, capsys):
+    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    assert len(table_rows) == 1
+    assert str(config.parent / "home" / ".vibe" / "skills" / "python-tdd") in out
+    assert str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd") in out
+
+
+def test_list_json_keeps_one_entry_per_install(config, capsys):
+    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    code, out, _ = run(capsys, "list", "--json")
+    assert code == 0
+    rows = [row for row in json.loads(out) if row["name"] == "python-tdd"]
+    assert len(rows) == 2
+
+
+def test_list_gives_each_version_its_own_row(config, capsys):
+    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    entries = state.load(state.state_path())
+    for entry in entries:  # the claude-code copy is one version behind
+        if entry["harness"] == "claude-code":
+            entry["version"] = "0.0.1"
+    state.save(entries, state.state_path())
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    assert len(table_rows) == 1  # one entry per skill, whatever the versions
+    assert "mixed" in table_rows[0]  # the version column says the installs differ
+    claude = str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd")
+    vibe = str(config.parent / "home" / ".vibe" / "skills" / "python-tdd")
+    assert f"claude-code 0.0.1 {claude}" in out  # harness and version inline
+    assert f"vibe 1.2.0 {vibe}" in out
+
+
+def test_list_one_entry_when_one_harness_is_untracked(config, capsys):
+    run(capsys, "install", "python-tdd", "-f")  # tracked for vibe
+    claude = config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
+    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "python-tdd", claude)
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    assert len(table_rows) == 1
+    assert f"claude-code 1.2.0 {claude}" in out
+
+
+
+def test_up_to_date_install_on_disk_is_recorded(config, capsys):
+    # a copy already in place with no state entry, as after a manual copy
+    run(capsys, "install", "python-tdd", "-f")
+    claude = config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
+    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "python-tdd", claude)
+    code, out, _ = run(capsys, "install", "python-tdd", "-f", "--harness", "claude-code")
+    assert code == 0
+    assert "already up to date (claude-code, global)" in out
+    recorded = [entry for entry in state.load(state.state_path())
+                if entry["harness"] == "claude-code"]
+    assert len(recorded) == 1 and recorded[0]["name"] == "python-tdd"
+    code, out, _ = run(capsys, "list")
+    assert "untracked" not in out

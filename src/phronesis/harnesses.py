@@ -121,6 +121,13 @@ def default_name() -> str:
     return found[0] if found else FALLBACK_HARNESS
 
 
+def default_targets() -> list[Harness]:
+    """The harnesses a bare install targets: every detected one, else the fallback."""
+    found = detected()
+    return [HARNESS_REGISTRY[name] for name in found] if found \
+        else [lookup(FALLBACK_HARNESS)]
+
+
 def targets(name: str) -> list[Harness]:
     """The harnesses a --harness value names; 'all' means every registered one."""
     if name == "all":
