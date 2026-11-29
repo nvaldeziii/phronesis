@@ -353,6 +353,16 @@ def _parsed_files(raw: object) -> tuple[tuple[str, ...],
     return tuple(patterns), tuple(protected)
 
 
+def _valid_subdir(value: object) -> bool:
+    """True for a safe relative skill folder: forward slashes, no '..' (SPEC 14.2.2.3.1.1)."""
+    if not isinstance(value, str) or not value or value.startswith(("/", "-")):
+        return False
+    if "\\" in value:
+        return False
+    parts = value.split("/")
+    return ".." not in parts and ":" not in parts[0]
+
+
 def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     """Feed-level validity of one entry (SPEC item 14.2.1)."""
     if not isinstance(data, dict):
@@ -392,6 +402,10 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
                 or not set(sha) <= SHA256_HEX:
             return False, (f"{source}: archive install of {data['name']!r} "
                            "needs a 64-hex sha256 (SPEC item 14.2.2.2)")
+        if "subdir" in install and not _valid_subdir(install["subdir"]):
+            return False, (f"{source}: archive install of {data['name']!r} "
+                           f"has an invalid subdir {install['subdir']!r} "
+                           "(SPEC item 14.2.2.3.1.1)")
     if kind == "git":
         problem = check_git_url(install.get("url"))
         if problem is not None:
@@ -400,6 +414,10 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
         if ref is not None and (not isinstance(ref, str) or ref.startswith("-")):
             return False, (f"{source}: git install of {data['name']!r} has "
                            f"an invalid ref {ref!r}")
+        if "subdir" in install and not _valid_subdir(install["subdir"]):
+            return False, (f"{source}: git install of {data['name']!r} has "
+                           f"an invalid subdir {install['subdir']!r} "
+                           "(SPEC item 14.2.2.3.1.1)")
     return True, ""
 
 
@@ -556,6 +574,16 @@ def _validate_fetched(skill_dir: pathlib.Path, entry: Entry) -> dict:
     return data
 
 
+def _subdir_root(clone: pathlib.Path, subdir: str, entry_id: str) -> pathlib.Path:
+    """The skill root of a git checkout: clone/subdir, inside it (SPEC 14.2.2.3.1.2)."""
+    root = clone / subdir
+    if (root.is_symlink() or not root.is_dir()
+            or not root.resolve().is_relative_to(clone.resolve())):
+        raise SourcesError(f"{entry_id}: repository holds no {subdir!r} "
+                           "directory (SPEC item 14.2.2.3.1)")
+    return root
+
+
 def _materialize(raw_dir: pathlib.Path, target: pathlib.Path,
                  entry: Entry) -> pathlib.Path:
     """Copy only the whitelisted files of a fetched tree (SPEC 14.2.1)."""
@@ -697,6 +725,8 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None, *,
             raw_dir, commit = _git_clone_cached(
                 entry.install["url"], entry.install.get("ref"), True, environ,
                 refresh, offline, what=entry.id)
+            if entry.install.get("subdir"):
+                raw_dir = _subdir_root(raw_dir, entry.install["subdir"], entry.id)
         temp = tempfile.TemporaryDirectory(prefix="phronesis-keep-")
         temp_root = pathlib.Path(temp.name)
         shutil.rmtree(temp_root / "skill", ignore_errors=True)

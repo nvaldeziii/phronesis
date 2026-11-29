@@ -600,3 +600,124 @@ def test_uninstall_prompts_over_protected_files(config, tmp_path, capsys,
     assert (root / "CONVENTION.md").is_file()
     assert not (root / "SKILL.md").exists()
     assert state.load(state.state_path()) == []
+
+
+# --- git subdir: one repository, one skill per folder (SPEC item 14.2.2.3.1)
+
+
+def make_multi_skill_repo(path: pathlib.Path) -> pathlib.Path:
+    """A repository holding two skill folders and a README at its root."""
+    path.mkdir(parents=True)
+    make_skill(path, "alpha", version="1.0.0")
+    make_skill(path, "beta", version="2.0.0")
+    (path / "README.md").write_text("# the repository\n", encoding="utf-8")
+    identity = ["-c", "user.name=test", "-c", "user.email=t@example.org"]
+    for command in (["git", "init", "-q", str(path)],
+                    ["git", "-C", str(path), "add", "."],
+                    ["git", "-C", str(path), *identity, "commit", "-q",
+                     "-m", "one"],
+                    ["git", "-C", str(path), "tag", "alpha/v1.0.0"]):
+        subprocess.run(command, check=True)
+    return path
+
+
+def write_subdir_feed(config, repo: pathlib.Path, *, subdir: str,
+                      name: str, ref: str | None = None) -> None:
+    install = {"type": "git", "url": repo.as_uri(), "subdir": subdir}
+    if ref is not None:
+        install["ref"] = ref
+    feed = config / "multi.json"
+    write_feed(feed, "acme", [
+        {"id": f"acme.{name}", "name": name,
+         "description": f"The {name} skill", "category": "testing",
+         "install": install}])
+    register(config, "acme", str(feed))
+
+
+def test_git_subdir_installs_only_that_skill(config, tmp_path, capsys):
+    # SPEC item 14.2.2.3.1: the README and the other skill stay behind
+    repo = make_multi_skill_repo(tmp_path / "many.git")
+    write_subdir_feed(config, repo, subdir="beta", name="beta")
+
+    code, _out, err = _run(cli, capsys, "install", "acme.beta", "-f")
+    assert code == 0, err
+    skill_dir = config / "home" / ".vibe" / "skills" / "beta"
+    assert sorted(p.name for p in skill_dir.iterdir()) == ["SKILL.md"]
+    assert not (config / "home" / ".vibe" / "skills" / "alpha").exists()
+
+
+def test_git_subdir_with_a_pinned_tag_records_the_tag_commit(config, tmp_path,
+                                                             capsys):
+    # SPEC item 14.2.2.3.1.4: the tag's tree, and resolved_commit is its commit
+    repo = make_multi_skill_repo(tmp_path / "many.git")
+    tag_commit = subprocess.run(["git", "-C", str(repo), "rev-parse",
+                                 "alpha/v1.0.0^{commit}"], check=True,
+                                capture_output=True, text=True).stdout.strip()
+    write_subdir_feed(config, repo, subdir="alpha", name="alpha",
+                      ref="alpha/v1.0.0")
+
+    code, _out, err = _run(cli, capsys, "install", "acme.alpha", "-f")
+    assert code == 0, err
+    rows = state.load(state.state_path())
+    assert rows[0]["resolved_commit"] == tag_commit
+
+
+def test_git_subdir_missing_refuses_and_installs_nothing(config, tmp_path,
+                                                         capsys):
+    repo = make_multi_skill_repo(tmp_path / "many.git")
+    write_subdir_feed(config, repo, subdir="gamma", name="gamma")
+
+    code, _out, err = _run(cli, capsys, "install", "acme.gamma", "-f")
+    assert code != 0
+    assert "repository holds no 'gamma' directory (SPEC item 14.2.2.3.1)" in err
+    assert not (config / "home" / ".vibe" / "skills" / "gamma").exists()
+
+
+def test_git_subdir_symlink_outside_the_checkout_is_refused(config, tmp_path,
+                                                            capsys):
+    repo = make_multi_skill_repo(tmp_path / "many.git")
+    outside = tmp_path / "outside"
+    make_skill(tmp_path, "outside", version="3.0.0")  # a real skill elsewhere
+    (repo / "linked").symlink_to(outside)
+    identity = ["-c", "user.name=test", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), *identity, "commit", "-q",
+                    "-m", "link"], check=True)
+    write_subdir_feed(config, repo, subdir="linked", name="linked")
+
+    code, _out, err = _run(cli, capsys, "install", "acme.linked", "-f")
+    assert code != 0
+    assert "repository holds no 'linked' directory" in err
+
+
+@pytest.mark.parametrize("subdir", ["../x", "/abs", "a\\b", "-x", "", "a/../b",
+                                    "c:/d", 7])
+def test_invalid_subdir_makes_the_git_entry_invalid(config, subdir, capsys):
+    # SPEC item 14.2.2.3.1.1: the entry is skipped with a warning
+    text = json.dumps({"source": "acme", "skills": [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "files": ["*.md"],
+         "install": {"type": "git", "url": "https://example.org/p.git",
+                     "subdir": subdir}}]})
+    _name, entries = sources.parse_feed(text)
+    assert entries == []
+    assert "invalid subdir" in capsys.readouterr().err
+
+
+def test_archive_subdir_with_dot_dot_is_now_invalid(capsys):
+    # SPEC item 14.2.2.2: an archive subdir follows the same rule
+    text = json.dumps({"source": "acme", "skills": [
+        {"id": "acme.parser", "name": "parser",
+         "description": "The parser skill", "category": "testing",
+         "files": ["*.md"],
+         "install": {"type": "archive", "url": "https://example.org/p.zip",
+                     "sha256": "0" * 64, "subdir": "../x"}}]})
+    _name, entries = sources.parse_feed(text)
+    assert entries == []
+    assert "invalid subdir" in capsys.readouterr().err
+
+
+def test_valid_subdir_values_are_accepted():
+    for value in ("parser", "skills/parser", "a.b/c", "."):
+        assert sources._valid_subdir(value), value

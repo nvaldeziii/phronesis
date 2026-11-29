@@ -840,18 +840,39 @@ implemented and tested.
       after the download, a mismatch aborts with nothing written),
       the archive is extracted refusing absolute paths, `..`, and
       symlink escapes; the archive root - or `subdir` when the
-      entry gives one - must hold the `SKILL.md`. The download is capped and times out
+      entry gives one, checked as SPEC item 14.2.2.3.1.1 - must hold
+      the `SKILL.md`. The download is capped and times out
       (SPEC item 15.4).
-    - **14.2.2.3** `git`: `url` plus an optional `ref`, a tag or
-      a full commit hash; an explicit ref materializes exactly
-      that pinned tree (saved ref checked out git-way), and the
-      `.git` metadata never installs into a harness. Without a
-      `ref` the resolution order is: the `latest` tag when the
+    - **14.2.2.3** `git`: `url`, an optional `ref`, and an optional
+      `subdir`. The `ref` is a tag or a full commit hash; an explicit
+      ref materializes exactly that pinned tree (saved ref checked out
+      git-way), and the `.git` metadata never installs into a harness.
+      Without a `ref` the resolution order is: the `latest` tag when the
       repository has one, else the `stable` tag, else the
       repository's default branch (`main` or `master`) - the
       owner's roller-tag convention. A checkout is reused for 24 hours
       unless the run refreshes (SPEC item 15.1); the URL must be https
       (SPEC item 15.5).
+      - **14.2.2.3.1** `subdir` names the skill folder inside the
+        repository, so one repository may hold several skills. It is
+        the same key archives take (SPEC item 14.2.2.2) and is checked
+        the same way:
+        - **14.2.2.3.1.1** `subdir` is a non-empty relative path with
+          forward slashes: no leading `/`, no `\`, no `..` part, no `:`
+          in its first part, and not starting with `-`. An invalid
+          `subdir` makes the entry invalid, so it is skipped with a
+          stderr warning like any other bad entry.
+        - **14.2.2.3.1.2** The skill root is `<checkout>/<subdir>`. It
+          must be a directory, not a symlink, and must resolve inside
+          the checkout. Otherwise the install refuses with
+          `<id>: repository holds no '<subdir>' directory (SPEC item
+          14.2.2.3.1)`, and nothing is installed.
+        - **14.2.2.3.1.3** The `files` patterns, the `SKILL.md` checks
+          of item 14.2.1, and the strict front matter of item 14.2.3
+          apply to the skill root, not the checkout root.
+        - **14.2.2.3.1.4** Several entries of one feed may share a `url`
+          with different `ref` and `subdir` values. Each `(url, ref)`
+          pair is its own cached checkout.
   - **14.2.3** Whatever the type, the fetched skill must pass the
     strict front matter contract (SPEC items 4.2, 4.3) before
     anything is installed, and its `name` must equal the entry's
