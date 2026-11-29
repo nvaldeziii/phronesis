@@ -1,6 +1,6 @@
 ---
 name: phronesis-structure
-version: 0.17.0
+version: 0.18.0
 description: Diagrams of phronesis structure and flows.
 title: phronesis structure
 ---
@@ -25,7 +25,7 @@ title: phronesis structure
   as `structure item 3.2`; new items take the next free number.
 - **1.3** The findings that go with these diagrams are in
   [audit](./audit.md).
-- **1.4** Drawn 2026-11-27 at commit `4e16539`.
+- **1.4** Drawn 2026-11-29 at commit `6e17e57`.
 
 ## 2. Module map
 

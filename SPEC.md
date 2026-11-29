@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.19.0
+version: 0.20.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -43,7 +43,7 @@ behavior changes, then change the code and the tests to match.
 
 ```text
 phronesis                     apt-style usage block (SPEC item 3.10)
-phronesis catalog             list every bundled (builtin) skill
+phronesis catalog             list every skill of every registered source
 phronesis search <regex>      regex search over name, description, category
 phronesis show <skill>        one skill card plus an install hint
 phronesis install <skill>     install the skill globally

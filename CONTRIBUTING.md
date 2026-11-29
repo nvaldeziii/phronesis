@@ -39,6 +39,10 @@ reading only that file should be able to follow the skill.
 
    The `builtin_feed` check fails the gate when a bundled skill
    and its feed row drift apart.
+   A skill that need not ship in the wheel goes to the
+   phronesis-skills repository instead, with the id
+   `phronesis.<name>`; see the README section on adding a skill in
+   that repository.
 4. Add `skill/<name>/MEMORIES.md`: copy the template from
    [skill/memory/MEMORIES.md](./skill/memory/MEMORIES.md) and
    substitute the skill's name for `SKILL_NAME`. It is the starting

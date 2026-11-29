@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.19.0
+version: 0.20.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,30 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.20.0
+
+### Added
+
+- The phronesis-skills repository is the default `phronesis` source. A
+  new home registers `builtin` and `phronesis`; the default installs
+  nothing by itself (SPEC items 14.1.1, 14.1.3).
+- Git installs take `subdir`, the skill folder inside the repository,
+  so one repository can hold several skills (SPEC item 14.2.2.3.1). An
+  archive `subdir` must now be a safe relative path: `..`, absolute
+  paths, and backslashes are refused.
+- The source names `builtin` and `phronesis` are reserved for their
+  refs (SPEC item 14.6).
+
+### Changed
+
+- `linux-server-hardening` is now `phronesis.linux-server-hardening`.
+  The `nolivaldez` source row and the installed rows are migrated to
+  `phronesis` automatically, and the old id still resolves with a note
+  (SPEC item 14.12). Re-export lock files after the upgrade.
+- `source edit` names both default sources when it bootstraps the file,
+  and no longer rewrites a file that already holds the default rows
+  (SPEC item 14.8).
 
 ## 0.19.0
 

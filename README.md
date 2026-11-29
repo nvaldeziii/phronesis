@@ -82,7 +82,12 @@ phronesis --init              register tab completion (bash)
 - Every skill arrives through one uniform source-feed pipeline
   (SPEC section 14): the bundle itself is the `builtin` source, a
   packaged feed registered by default, and `source add` / `source
-  edit` manage `~/.config/phronesis/sources.json`. A feed is one
+  edit` manage `~/.config/phronesis/sources.json`. A new home starts
+  with two default sources, `builtin` and `phronesis` (the
+  phronesis-skills repository, see below). Fetching the default feed
+  installs nothing: only `install` plus a confirmed draft writes a
+  skill. Both names are reserved for their refs, so no other feed can
+  take them. A feed is one
   JSON document whose entries carry an `id` (`<group>.<name>`,
   e.g. `acme.parser`), a name, description, category, and an
   install spec: `local` (a directory beside the feed - offline),
@@ -139,13 +144,25 @@ phronesis/
 | [sectionize-markdown](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/sectionize-markdown/SKILL.md) | 1.2.0 | documentation | Number headings and list items so each rule can be cited |
 | [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/specification-writer/SKILL.md) | 1.1.0 | documentation | Write structured, maintainable SPEC.md files |
 
-The `linux-server-hardening` skill moved to its own repository and is
-served through the [nolivaldez source
-feed](https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening)
-since phronesis 0.13.0: register the bare clone URL - phronesis finds
-its `phronesis_feed.json` itself - with
-`phronesis source add https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git`
-and install with `phronesis install nolivaldez.linux-server-hardening`.
+### Default source skills
+
+phronesis 0.20.0 registers the `phronesis` source by default. It is the
+[phronesis-skills](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills)
+repository, which holds the skills that ship with phronesis without
+being bundled in the wheel:
+
+| Skill | Id | Category | Link |
+| --- | --- | --- | --- |
+| linux-server-hardening | phronesis.linux-server-hardening | security | [SKILL.md](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/linux-server-hardening/SKILL.md) |
+
+Install one with `phronesis install phronesis.linux-server-hardening`.
+Remove the default source with `phronesis source remove phronesis`; a
+file that holds only the builtin row stays builtin only.
+
+Earlier versions registered the same skill from the `nolivaldez` source
+and id. phronesis 0.20.0 renames the `nolivaldez` source row and the
+installed copies to `phronesis` automatically, and the old id
+`nolivaldez.linux-server-hardening` still resolves with a note.
 
 ## Checks
 
