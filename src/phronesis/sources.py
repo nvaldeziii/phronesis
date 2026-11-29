@@ -36,7 +36,13 @@ BUILTIN_REF = "builtin://"
 PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
 GIT_DIR_NAME = ".git"
 ROLLER_TAGS = ("latest", "stable")      # default ref order (14.2.2.3)
-DEFAULT_SOURCES = [{"name": "builtin", "ref": BUILTIN_REF}]
+PHRONESIS_NAME = "phronesis"      # the default phronesis-skills source (SPEC 14.1.3)
+PHRONESIS_SKILLS_REF = "https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills.git"
+# Missing or empty sources.json: builtin plus phronesis-skills (SPEC 14.1.1, 14.1.3).
+DEFAULT_SOURCES = [{"name": "builtin", "ref": BUILTIN_REF},
+                   {"name": PHRONESIS_NAME, "ref": PHRONESIS_SKILLS_REF}]
+# Names that belong to one ref only (SPEC item 14.6).
+RESERVED_NAMES = {"builtin": BUILTIN_REF, PHRONESIS_NAME: PHRONESIS_SKILLS_REF}
 SOURCES_NAME = "sources.json"
 INSTALL_TYPES = ("local", "archive", "git")
 SHA256_HEX = set("0123456789abcdef")
@@ -107,6 +113,13 @@ def registered(environ: dict[str, str] | None = None) -> list[dict]:
             raise SourcesError(f"{path}: every source needs a 'name' and "
                                f"a 'ref'; got {row!r}")
     return rows
+
+
+def reserved_name_problem(name: str, ref: str) -> str | None:
+    """Why a feed name cannot be served from ref, or None (SPEC item 14.6)."""
+    if name in RESERVED_NAMES and ref != RESERVED_NAMES[name]:
+        return f"source name '{name}' is reserved for {RESERVED_NAMES[name]}"
+    return None
 
 
 def _warn(message: str) -> None:
@@ -491,6 +504,10 @@ def load_feeds(environ: dict[str, str] | None = None, *,
             _warn(f"source {row['name']!r} ({row['ref']!r}): {error}; "
                   "source skipped")
             continue
+        problem = reserved_name_problem(name, row["ref"])
+        if problem is not None:
+            _warn(f"{problem}; source skipped")
+            continue
         entries = []
         for raw in raw_entries:
             version, local_dir = _live_version(raw, base_dir)
@@ -759,6 +776,9 @@ def add_source(ref: str, environ: dict[str, str] | None = None) -> str:
         raise SourcesError(f"cannot read the feed {ref!r}: {error}") \
             from error
     name, _entries = parse_feed(text, source_hint=ref)
+    problem = reserved_name_problem(name, ref)
+    if problem is not None:
+        raise SourcesError(problem)
     path = sources_path(environ)
     with state.locked(path):
         rows = registered(environ)

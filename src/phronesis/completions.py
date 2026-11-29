@@ -20,5 +20,5 @@ def source_completer(prefix: str, **_kwargs) -> list[str]:
     try:
         names = [row["name"] for row in sources.registered()]
     except sources.SourcesError:
-        names = [sources.DEFAULT_SOURCES[0]["name"]]
+        names = [row["name"] for row in sources.DEFAULT_SOURCES]
     return [name for name in names if name.startswith(prefix)]

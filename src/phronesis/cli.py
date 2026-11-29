@@ -987,16 +987,25 @@ def editor_command(path: pathlib.Path) -> list[str]:
     return [*shlex.split(editor), str(path)]
 
 
+def _is_placeholder(path: pathlib.Path) -> bool:
+    """True when the sources file is the empty placeholder of SPEC item 14.8."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("sources") == []
+
+
 def edit_source_file() -> int:
     """Create or bootstrap the sources file, then open it (SPEC item 14.8)."""
     path = sources.sources_path()
-    if not path.is_file() or sources.registered() == sources.DEFAULT_SOURCES \
-            and not path.read_text(encoding="utf-8").strip().endswith("builtin}"):
+    if not path.is_file() or _is_placeholder(path):
         # a missing file, or the 0.9.x "{"sources": []}" placeholder:
         # both materialize the default (SPEC items 14.1, 14.8)
         state.atomic_write(path, json.dumps({"sources": sources.DEFAULT_SOURCES},
                                             indent=2) + "\n")
-        print(f"bootstrapped {path} with the default builtin source;")
+        names = ", ".join(row["name"] for row in sources.DEFAULT_SOURCES)
+        print(f"bootstrapped {path} with the default sources ({names});")
         print(f"a source row: {SOURCES_SHAPE}")
     command = editor_command(path)
     try:

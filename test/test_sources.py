@@ -54,11 +54,11 @@ def register(config: pathlib.Path, name: str, ref: str) -> None:
 # --- registration (SPEC items 14.1, 14.1.1)
 
 
-def test_missing_sources_file_means_default_builtin(config):
+def test_missing_sources_file_means_the_default(config):
     assert sources.registered() == sources.DEFAULT_SOURCES
 
 
-def test_empty_sources_list_means_default_builtin(config):
+def test_empty_sources_list_means_the_default(config):
     path = sources.sources_path()
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"sources": []}), encoding="utf-8")

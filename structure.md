@@ -89,7 +89,7 @@ flowchart TB
 
 ```mermaid
 flowchart TD
-  A["install word [--source S] [--project] [-f]"] --> B["registered(): sources.json<br/>missing or empty = builtin default"]
+  A["install word [--source S] [--project] [-f]"] --> B["registered(): sources.json<br/>missing or empty = builtin + phronesis default"]
   B --> C{"for each source ref"}
   C -->|builtin://| C1["packaged builtin.json"]
   C -->|ends with .git| C2["rm cache clone, git clone fresh<br/>read phronesis_feed.json"]

@@ -746,7 +746,8 @@ implemented and tested.
   config directory (SPEC item 8.1):
   - **14.1.1** Default content, materialized by `source edit`
     when it creates the file:
-    `{"sources": [{"name": "builtin", "ref": "builtin://"}]}`
+    `{"sources": [{"name": "builtin", "ref": "builtin://"},
+    {"name": "phronesis", "ref": "https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills.git"}]}`
   - **14.1.2** A source `ref` is one of:
     `builtin://` (reserved: the packaged builtin feed); an
     `https` URL of a feed file; a local path of a feed file; a
@@ -762,6 +763,15 @@ implemented and tested.
     `phronesis._skills/builtin.json` (the repository's
     `skill/builtin.json`, shipped in the wheel): its `local`
     paths are the sibling skill directories.
+  - **14.1.3** The `phronesis` default is the phronesis-skills
+    repository, the skills that ship with phronesis without being
+    bundled in the wheel. Its feed declares `"source": "phronesis"`,
+    and its ids are `phronesis.<name>`. It adds no code: nothing
+    installs until the user runs `install` and answers the draft. An
+    existing `sources.json` with rows is never changed by a new default
+    (the one exception is SPEC item 14.12). Removing the `phronesis` row
+    drops the default source like any other; a file holding only the
+    builtin row stays builtin only.
 - **14.2** The standard feed document: one JSON file per
   source, named `phronesis_feed.json` when a source names no
   file (a bare repository or directory ref, SPEC item 14.1.2).
@@ -888,14 +898,18 @@ implemented and tested.
   resolves to the packaged feed. A source that cannot be read or
   does not parse produces a stderr warning and is skipped for that
   run; the exit code stays 0 unless no source survives (exit 2).
+  A missing or empty `sources.json` reads builtin and phronesis
+  (SPEC item 14.1.1).
   Tables show one row per entry: entries from `local` feeds show
   the live version read from their `SKILL.md` (a local read is
   cheap), entries from `archive` and `git` feeds show `-` in the
   version cell until installed - the price of version-free feeds
   (winget indexes the version instead).
 - **14.4** Name collisions across sources resolve by registration
-  order: the builtin source wins over every external source;
-  otherwise earlier registered sources win over later ones. A
+  order: the builtin source wins over every external source, and
+  `phronesis`, the second default row, wins over sources the user
+  added later; otherwise earlier registered sources win over later
+  ones. A
   collision shows the winning source in the source column; an
   install can disambiguate with `--source` (SPEC item 3.11.2) or
   by its unique id.
@@ -906,7 +920,15 @@ implemented and tested.
   `id` first (SPEC item 15.10). An installed skill whose
   source vanished shows `unknown` (SPEC item 6.17) and update
   keeps it as is (SPEC item 7.4).
-- **14.6** `phronesis source add <path-or-url>` validates that
+- **14.6** The names `builtin` and `phronesis` are reserved.
+  `builtin` belongs to `builtin://`, and `phronesis` belongs to the
+  phronesis-skills ref. Adding another ref whose feed declares either
+  name exits 2 with `source name '<name>' is reserved for <ref>`, and a
+  registered row whose feed declares a reserved name from the wrong ref
+  is skipped with a stderr warning of the same text. Re-adding the
+  phronesis-skills ref after removing it is allowed and registers
+  `phronesis`.
+- **14.6.1** `phronesis source add <path-or-url>` validates that
   the referenced feed exists and parses at the feed level
   (14.2) - a bare repository URL, a directory, a feed file path,
   an https feed URL, and `builtin://` are all accepted refs -
@@ -928,8 +950,10 @@ implemented and tested.
   file path appended. The run creates `sources.json` when it does
   not exist (materializing the SPEC item 14.1.1 default),
   or replaces such an old empty placeholder with the default,
-  then launches the editor and exits with
-  the editor's exit code; an editor that cannot launch exits 2.
+  prints `bootstrapped <path> with the default sources (builtin,
+  phronesis);` when it wrote the file, then launches the editor and
+  exits with the editor's exit code; an editor that cannot launch
+  exits 2.
 - **14.9** Trust posture: a skill is an instruction package for an
   agent with the user's powers - a source feed is only as
   trustworthy as its publisher (winget warns the same about its
