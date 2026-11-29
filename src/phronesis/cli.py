@@ -88,6 +88,10 @@ SOURCES_SHAPE = ('{"sources": [{"name": "...", '
 FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Windows (audit 4.3.3)
 
 
+MIGRATING_VERBS = ("list", "update", "uninstall", "verify", "outdated",
+                   "export", "install")  # verbs that read installed.json (14.12.2)
+
+
 class UsageError(Exception):
     """Bad phronesis arguments or an unknown skill (SPEC items 3.2, 3.5)."""
 
@@ -218,9 +222,28 @@ def _close_matches(name: str, candidates: list[str]) -> list[str]:
     return difflib.get_close_matches(name, candidates, n=3)
 
 
+def _migrate_installed() -> None:
+    """Rename retired ids and sources in installed.json once (SPEC item 14.12.2)."""
+    try:
+        notes = state.migrate(state.state_path(), sources.MOVED_IDS,
+                              sources.RETIRED_SOURCES)
+    except OSError as error:  # a read-only state file: warn and go on (7.3.4)
+        print(f"phronesis: installed.json could not be updated ({error}); "
+              "retired ids are mapped for this run only", file=sys.stderr)
+        return
+    except state.StateError:
+        return  # the verb reports the broken file itself
+    for note in notes:
+        print(f"phronesis: {note}", file=sys.stderr)
+
+
 def resolve_entry(word: str, feeds: list[sources.Feed],
                   source: str | None = None) -> sources.Entry:
     """A catalog entry for a word; UsageError with close matches (3.5, 3.11)."""
+    if source in sources.RETIRED_SOURCES:  # --source nolivaldez (SPEC 14.12.3)
+        new = sources.RETIRED_SOURCES[source]
+        print(f"phronesis: source {source!r} is now {new!r}", file=sys.stderr)
+        source = new
     if source is not None and not any(feed.name == source
                                       for feed in feeds):
         raise UsageError(f"unknown source {source!r}")  # SPEC 3.11.2
@@ -591,12 +614,13 @@ def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool) -> int:
 
 def resolve_tracked(feeds: list[sources.Feed], entry: dict) -> sources.Entry | None:
     """The feed entry a tracked installation came from: by id, then by name (audit 2.4.2)."""
-    origin = entry.get("source", "builtin")  # legacy rows are builtin
-    if entry.get("id"):
-        found = sources.resolve(feeds, entry["id"], source=origin)
+    row = sources.migrated_row(entry)  # retired ids and sources, in memory (7.3.4)
+    origin = row.get("source", "builtin")  # legacy rows are builtin
+    if row.get("id"):
+        found = sources.resolve(feeds, row["id"], source=origin)
         if found is not None:
             return found
-    return sources.resolve(feeds, entry["name"], source=origin)
+    return sources.resolve(feeds, row["name"], source=origin)
 
 
 def update_all(force: bool, ask=None, name: str | None = None, *,
@@ -787,9 +811,10 @@ def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
         raise UsageError(f"{file!r} is not a phronesis lock file")
     feeds = sources.load_feeds(refresh=not offline, offline=offline)
     status = 0
-    for row in data["skills"]:
-        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+    for raw in data["skills"]:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
             raise UsageError(f"{file!r}: every row needs an 'id'")
+        row = sources.migrated_row(raw)  # a lock file from before the move (14.12.3)
         entry = sources.resolve(feeds, row["id"], source=row.get("source"))
         if entry is None:
             raise UsageError(f"{row['id']!r} is in no registered source "
@@ -1073,6 +1098,8 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb is None:  # the apt-style usage block (SPEC item 3.10)
         show_usage()
         return 0
+    if verb in MIGRATING_VERBS:
+        _migrate_installed()  # SPEC item 14.12.2
     offline = bool(getattr(parsed, "offline", False))
     as_json = bool(getattr(parsed, "json", False))
     if verb == "catalog":  # SPEC item 3.1.1

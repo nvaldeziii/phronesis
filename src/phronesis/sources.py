@@ -55,6 +55,18 @@ LOCAL_GIT_ENV = "PHRONESIS_ALLOW_LOCAL_GIT"  # opt in to file:// and path git UR
 GIT_PROTOCOLS = ("-c", "protocol.allow=never", "-c", "protocol.https.allow=always")
 
 
+# Retired sources and moved ids (SPEC item 14.12). Each entry stays for at
+# least two minor releases; removing one is a CHANGELOG entry.
+RETIRED_REFS = {
+    "https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git":
+        PHRONESIS_SKILLS_REF,
+}
+RETIRED_SOURCES = {"nolivaldez": PHRONESIS_NAME}
+MOVED_IDS = {
+    "nolivaldez.linux-server-hardening": "phronesis.linux-server-hardening",
+}
+
+
 class SourcesError(Exception):
     """A broken source registration, feed, or fetched skill (SPEC 14)."""
 
@@ -90,11 +102,10 @@ def sources_path(environ: dict[str, str] | None = None) -> pathlib.Path:
     return state.config_home(environ) / "phronesis" / SOURCES_NAME
 
 
-def registered(environ: dict[str, str] | None = None) -> list[dict]:
-    """The registered sources; missing or empty means the default (14.1)."""
-    path = sources_path(environ)
+def _rows_from_file(path: pathlib.Path) -> list[dict] | None:
+    """The validated rows of sources.json, or None when missing or empty (14.1)."""
     if not path.is_file():
-        return [dict(row) for row in DEFAULT_SOURCES]
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -103,8 +114,6 @@ def registered(environ: dict[str, str] | None = None) -> list[dict]:
     if not isinstance(rows, list):
         raise SourcesError(f"{path}: expected a JSON object with a "
                            "'sources' list")
-    if not rows:  # empty behaves as missing (SPEC item 14.1)
-        return [dict(row) for row in DEFAULT_SOURCES]
     for row in rows:
         if (not isinstance(row, dict)
                 or not isinstance(row.get("name"), str)
@@ -112,7 +121,67 @@ def registered(environ: dict[str, str] | None = None) -> list[dict]:
                 or not row["name"] or not row["ref"]):
             raise SourcesError(f"{path}: every source needs a 'name' and "
                                f"a 'ref'; got {row!r}")
-    return rows
+    return rows or None
+
+
+def _apply_retired(rows: list[dict]) -> list[dict]:
+    """Rows with each retired ref replaced by the phronesis row (SPEC item 14.12.1).
+
+    The replacement takes the retired row's position. A file that already
+    holds a phronesis row or that ref gets no second one: the retired row
+    is dropped instead.
+    """
+    new_row = {"name": PHRONESIS_NAME, "ref": PHRONESIS_SKILLS_REF}
+    has_new = any(row["ref"] == PHRONESIS_SKILLS_REF or row["name"] == PHRONESIS_NAME
+                  for row in rows if row["ref"] not in RETIRED_REFS)
+    out, placed = [], False
+    for row in rows:
+        if row["ref"] not in RETIRED_REFS:
+            out.append(row)
+        elif not has_new and not placed:
+            out.append(dict(new_row))
+            placed = True
+    return out
+
+
+def _persist_retired(path: pathlib.Path, rows: list[dict]) -> list[dict]:
+    """Write the migrated rows back under the lock and say so once (SPEC 14.12.1)."""
+    retired_names = [row["name"] for row in rows if row["ref"] in RETIRED_REFS]
+    migrated = _apply_retired(rows)
+    try:
+        with state.locked(path):
+            current = _rows_from_file(path) or rows
+            migrated = _apply_retired(current)
+            if migrated == current:  # another run already migrated the file
+                return migrated
+            state.atomic_write(path, json.dumps({"sources": migrated},
+                                                indent=2) + "\n")
+    except OSError as error:
+        _warn(f"sources.json could not be updated ({error}); the retired "
+              "source is used for this run only")
+        return migrated
+    _warn(f"source {', '.join(repr(name) for name in retired_names)} is now the "
+          f"default '{PHRONESIS_NAME}' source; sources.json updated")
+    return migrated
+
+
+def registered(environ: dict[str, str] | None = None, *,
+               persist: bool = True) -> list[dict]:
+    """The registered sources; missing or empty means the default (14.1).
+
+    A retired row is replaced by the phronesis row (SPEC item 14.12.1).
+    persist=False leaves the file alone; callers that already hold the
+    lock use it and write the migrated rows themselves.
+    """
+    path = sources_path(environ)
+    rows = _rows_from_file(path)
+    if rows is None:
+        return [dict(row) for row in DEFAULT_SOURCES]
+    if not any(row["ref"] in RETIRED_REFS for row in rows):
+        return rows
+    if not persist:
+        return _apply_retired(rows)
+    return _persist_retired(path, rows)
 
 
 def reserved_name_problem(name: str, ref: str) -> str | None:
@@ -539,12 +608,22 @@ class AmbiguousError(SourcesError):
 
 def resolve(feeds: list[Feed], word: str, source: str | None = None) \
         -> Entry | None:
-    """The entry for an install word (SPEC items 3.11.1, 3.11.2, audit 3.3).
+    """The entry for an install word (SPEC items 3.11.1, 3.11.2, 14.12.3, audit 3.3).
 
-    A unique id wins. A bare name must match one source: with --source
-    the name is looked up there; without it, a name in two or more
-    sources raises AmbiguousError listing every candidate.
+    A word that matches nothing and is a moved id (MOVED_IDS) is retried
+    as its new id, with a note on stderr.
     """
+    entry = _resolve_word(feeds, word, source)
+    if entry is None and word in MOVED_IDS:
+        entry = _resolve_word(feeds, MOVED_IDS[word], source)
+        if entry is not None:
+            _warn(f"id {word!r} moved to {MOVED_IDS[word]!r}")
+    return entry
+
+
+def _resolve_word(feeds: list[Feed], word: str, source: str | None = None) \
+        -> Entry | None:
+    """The unmoved lookup behind resolve(): id first, then name (SPEC 3.11.1)."""
     if source is not None:
         entries = [entry for feed in feeds if feed.name == source
                    for entry in feed.entries]
@@ -565,6 +644,16 @@ def resolve(feeds: list[Feed], word: str, source: str | None = None) \
     if len(by_name) > 1:
         raise AmbiguousError(_candidates_message(word, by_name))
     return by_name[0] if by_name else None
+
+
+def migrated_row(row: dict) -> dict:
+    """A tracked row or lock row with its retired id and source mapped (SPEC 14.12)."""
+    out = dict(row)
+    if out.get("id") in MOVED_IDS:
+        out["id"] = MOVED_IDS[out["id"]]
+    if out.get("source") in RETIRED_SOURCES:
+        out["source"] = RETIRED_SOURCES[out["source"]]
+    return out
 
 
 def _candidates_message(word: str, entries: list[Entry]) -> str:
@@ -781,7 +870,7 @@ def add_source(ref: str, environ: dict[str, str] | None = None) -> str:
         raise SourcesError(problem)
     path = sources_path(environ)
     with state.locked(path):
-        rows = registered(environ)
+        rows = registered(environ, persist=False)
         if any(row["name"] == name for row in rows):
             raise SourcesError(f"source {name!r} is already registered")
         rows.append({"name": name, "ref": ref})
@@ -797,7 +886,7 @@ def remove_source(name: str, environ: dict[str, str] | None = None) -> None:
     """
     path = sources_path(environ)
     with state.locked(path):
-        rows = registered(environ)
+        rows = registered(environ, persist=False)
         kept = [row for row in rows if row["name"] != name]
         if len(kept) == len(rows):
             raise SourcesError(f"no registered source named {name!r}")

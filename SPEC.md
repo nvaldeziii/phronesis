@@ -972,6 +972,49 @@ implemented and tested.
 - **14.11** Feed entries are read in the registration order given by
   `sources.json`; a broken source is skipped with a stderr warning and
   the run continues with the rest (SPEC item 14.3).
+- **14.12** Retired sources and moved ids. Three tables in
+  `sources.py` drive the migration, each keyed by the old value:
+  `RETIRED_REFS` (an old git ref to its new ref), `RETIRED_SOURCES`
+  (an old source name to its new name), and `MOVED_IDS` (an old entry
+  id to its new id). The 0.20 table holds
+  `nolivaldez` to `phronesis`, the `linux-server-hardening` repository
+  to the phronesis-skills ref, and `nolivaldez.linux-server-hardening`
+  to `phronesis.linux-server-hardening`. Each entry stays for at least
+  two minor releases; removing one is a CHANGELOG entry.
+  - **14.12.1** `sources.json` rows. When `registered()` reads a row
+    whose `ref` is a key of `RETIRED_REFS`, it replaces the row with
+    `{"name": "phronesis", "ref": <phronesis-skills ref>}` in the same
+    position. If a `phronesis` row or a row with that ref already
+    exists, the retired row is dropped instead, so no duplicate
+    remains. The file is written back under the lock and atomically
+    (SPEC item 15.6), and the run prints once to stderr
+    `phronesis: source 'nolivaldez' is now the default 'phronesis' source; sources.json updated`.
+    Nothing else in the file changes, and a file with no retired row
+    is not written. When the file cannot be written, the run uses the
+    migrated rows in memory and warns that it could not be updated; it
+    is not aborted. Verbs that already hold the lock (`source add`,
+    `source remove`) apply the same rule to the rows they write.
+  - **14.12.2** `installed.json` rows. Before `list`, `update`,
+    `uninstall`, `verify`, `outdated`, `export`, and `install` read
+    state, a row whose `id` is a key of `MOVED_IDS` gets the new id,
+    and a row whose `source` is a key of `RETIRED_SOURCES` gets the
+    new source. `name`, `version`, `harness`, `scope`, `path`, `files`,
+    `content_sha256`, `resolved_commit`, `protected`, and `installed`
+    are untouched. The rewrite runs once, under the lock, and prints
+    one line per migrated row:
+    `phronesis: <name> (<harness>, <scope>) moved from <old id> to <new id>`
+    (or `moved from source <old> to <new>` for a source-only row). A
+    file with no retired value is not rewritten. A read-only
+    `installed.json` warns and the run goes on; `update` then maps the
+    tables in memory (`resolve_tracked`), so it still resolves the
+    install.
+  - **14.12.3** Typed and imported old names. A word that matches no
+    entry and is a key of `MOVED_IDS` is retried as its new id, with
+    a stderr note `phronesis: id '<old>' moved to '<new>'`. `--source`
+    with a key of `RETIRED_SOURCES` is mapped to the new source with a
+    note `phronesis: source '<old>' is now '<new>'`. `import` maps each
+    lock row's `id` and `source` through the tables before it resolves
+    the row; the commit check of SPEC item 15.11 still applies.
 
 ## 15. Caches, locks, and limits
 

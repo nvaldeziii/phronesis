@@ -6,7 +6,9 @@ from phronesis import harnesses, sources
 
 @pytest.fixture(autouse=True)
 def isolated_extra_homes(tmp_path, monkeypatch):
-    """Point the newer harnesses at empty temp homes for each test."""
+    """Point every harness that is not set per test at an empty temp home."""
+    monkeypatch.setattr(harnesses.HARNESS_REGISTRY["claude-code"], "home",
+                        tmp_path / "claude-home")
     monkeypatch.setattr(harnesses.HARNESS_REGISTRY["copilot"], "home",
                         tmp_path / "copilot-home")
     monkeypatch.setattr(harnesses.HARNESS_REGISTRY["gemini"], "home",

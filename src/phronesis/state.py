@@ -125,6 +125,37 @@ def save(entries: list[dict], path: pathlib.Path) -> None:
     atomic_write(path, text)
 
 
+def migrate(path: pathlib.Path, moved_ids: dict[str, str],
+            retired_sources: dict[str, str]) -> list[str]:
+    """Rewrite rows that carry a retired id or source (SPEC item 14.12.2).
+
+    The tables come from the caller, so this module keeps no knowledge of
+    sources. Returns one note per migrated row; with none, nothing is
+    written. Everything but id and source stays as it was.
+    """
+    if not path.is_file():
+        return []
+    with locked(path):
+        entries = load(path)
+        notes = []
+        for entry in entries:
+            before = (entry.get("id"), entry.get("source"))
+            if entry.get("id") in moved_ids:
+                entry["id"] = moved_ids[entry["id"]]
+            if entry.get("source") in retired_sources:
+                entry["source"] = retired_sources[entry["source"]]
+            if (entry.get("id"), entry.get("source")) == before:
+                continue
+            where = f"{entry.get('name')} ({entry.get('harness')}, {entry.get('scope')})"
+            if before[0] != entry.get("id"):
+                notes.append(f"{where} moved from {before[0]} to {entry.get('id')}")
+            else:
+                notes.append(f"{where} moved from source {before[1]} to {entry.get('source')}")
+        if notes:
+            save(entries, path)
+    return notes
+
+
 def record_one(skill, harness: str, scope: str, target: pathlib.Path, *,
                files: dict[str, str] | None = None,
                commit: str | None = None, path: pathlib.Path) -> None:
