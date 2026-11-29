@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.2.0
+version: 0.3.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -302,6 +302,16 @@ the feed are only usable once Phase 2 ships `subdir`.
   `git show linux-server-hardening/v1.2.0:linux-server-hardening/SKILL.md`
   shows version 1.2.0. `git log -- linux-server-hardening/SKILL.md`
   shows the imported history.
+- **4.9** Follow-up release, done 2026-11-29: `linux-server-hardening`
+  1.2.1 makes both files lint clean, so the linter of item 4.4.2 runs
+  over every skill folder with no exclusion. The description is a
+  folded YAML scalar, and the MEMORIES.md link to sectionize-markdown
+  is an absolute phronesis repository URL. It is tagged
+  `linux-server-hardening/v1.2.1`, and the feed `ref` points there. The
+  `v1.2.0` tag stays on the byte-identical import. Migrated installs
+  still `verify` as `ok`, because their installed files are
+  unchanged. `update` then offers 1.2.0 to 1.2.1 with the usual draft,
+  and MEMORIES.md stays protected.
 
 ## 5. Phase 2: git installs gain subdir
 
@@ -462,9 +472,10 @@ the feed are only usable once Phase 2 ships `subdir`.
 ## 7. Phase 4: migrate the nolivaldez source and id
 
 Three tables in `sources.py` drive the migration, all keyed by the old
-value:
+value (an excerpt of `sources.py`, where `PHRONESIS_SKILLS_REF` and
+`PHRONESIS_NAME` are defined above it, skills plan item 6.2.1):
 
-```python
+```text
 RETIRED_REFS = {
     "https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git":
         PHRONESIS_SKILLS_REF,
@@ -509,7 +520,7 @@ MOVED_IDS = {
   - **7.3.3** Code: add `state.migrate(path, moved_ids, retired_sources)
     -> int`. Call it from `cli.main` before dispatching any verb that
     reads state (`list`, `update`, `uninstall`, `verify`, `outdated`,
-    `export`, `install`). Pass the tables from `sources` so `state.py`
+    `export`, `install`, `import`). Pass the tables from `sources` so `state.py`
     keeps no knowledge of sources (SPEC section 11 layering). It
     returns the number of migrated rows, and with zero it writes
     nothing.

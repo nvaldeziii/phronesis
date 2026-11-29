@@ -995,7 +995,7 @@ implemented and tested.
     is not aborted. Verbs that already hold the lock (`source add`,
     `source remove`) apply the same rule to the rows they write.
   - **14.12.2** `installed.json` rows. Before `list`, `update`,
-    `uninstall`, `verify`, `outdated`, `export`, and `install` read
+    `uninstall`, `verify`, `outdated`, `export`, `install`, and `import` read
     state, a row whose `id` is a key of `MOVED_IDS` gets the new id,
     and a row whose `source` is a key of `RETIRED_SOURCES` gets the
     new source. `name`, `version`, `harness`, `scope`, `path`, `files`,

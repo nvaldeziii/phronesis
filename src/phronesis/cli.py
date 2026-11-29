@@ -89,7 +89,7 @@ FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Wind
 
 
 MIGRATING_VERBS = ("list", "update", "uninstall", "verify", "outdated",
-                   "export", "install")  # verbs that read installed.json (14.12.2)
+                   "export", "install", "import")  # verbs that read installed.json (14.12.2)
 
 
 class UsageError(Exception):

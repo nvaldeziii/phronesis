@@ -284,3 +284,20 @@ def test_import_maps_the_old_id_and_source(config, capsys, monkeypatch):
     code, out, err = run(capsys, "import", str(lock), "-f")
     assert code == 0, err
     assert "installed linux-server-hardening 1.2.0" in out
+
+
+def test_import_first_after_upgrade_migrates_the_old_install(config, capsys,
+                                                             monkeypatch):
+    """import as the first verb after the upgrade still renames the old row (14.12.2)."""
+    install_old_then_retire(config, monkeypatch, capsys)
+    harness = state.load(state.state_path())[0]["harness"]
+    lock = config / "old.lock.json"
+    lock.write_text(json.dumps({"kind": "phronesis-lock", "schema": 2, "skills": [{
+        "name": "linux-server-hardening", "id": OLD_ID, "version": "1.2.0",
+        "source": "nolivaldez", "harness": harness, "scope": "global"}]}),
+        encoding="utf-8")
+    code, _, err = run(capsys, "import", str(lock), "-f")
+    assert code == 0, err
+    assert "cannot hold two ids" not in err
+    assert all(row["id"] == NEW_ID and row["source"] == "phronesis"
+               for row in state.load(state.state_path()))
