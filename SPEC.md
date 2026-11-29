@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.18.0
+version: 0.19.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -62,9 +62,10 @@ phronesis import <file>       install the set a lock file records
 phronesis --init              register tab completion (section 13)
 ```
 
-- **1.3** The tool is a pip or pipx package (section 10); after
-  `pipx install phronesis` the command `phronesis` is on `PATH` with the
-  skills bundled inside the wheel.
+- **1.3** The tool is a uv, pipx, or pip package (section 10). After
+  `uv tool install phronesis` (or `pipx install phronesis`) the command
+  `phronesis` is on `PATH` with the skills bundled inside the wheel.
+  uv is the recommended install; the pipx and pip paths stay valid.
 - **1.4** Harnesses are modular: the CLI knows only the harness
   interface (section 5); each harness knows where that agent keeps its
   skills. Adding a harness adds one class and one registry entry; no
@@ -550,9 +551,14 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 90 percent in
   total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).
-- **9.5** `requirements.txt` pins the check dependencies and the test
-  dependencies; the runtime dependencies live in `pyproject.toml`
+- **9.5** The development dependencies are the `dev` dependency group
+  in `pyproject.toml`, locked in `uv.lock` (SPEC item 10.5).
+  `requirements.txt` is generated from that group with `uv export` and
+  kept for one release for pip users. A test fails when it drifts from
+  the group. The runtime dependencies stay in `[project] dependencies`
   (SPEC item 10.2).
+  - *acceptance*: `test/test_packaging.py` compares `requirements.txt`
+    with `uv export --only-group dev` output.
 - **9.6** The linter's markdown check keeps md025's `front_matter_title`
   search on a pattern that never matches (daedalus defaults), so a
   `title` key in skill front matter is not an implicit second
@@ -562,25 +568,55 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **9.7** `linter` runs `daedalus.linter.api.run("all")` in process over
   the whole repository, with the settings of `daedalus-lint.json`:
   markdown, frontmatter, ruff, pycustom, json, fences, htmljs, and
-  shellcheck. The daedalus linter is a declared dependency
-  (`pyproject.toml`), required from PyPI as `daedalus-tools>=0.29.0,<1`
-  (a direct git reference blocks the PyPI upload, item 12.2). The gate fails when any check has an error
+  shellcheck. The daedalus linter is a `dev` group dependency
+  (`pyproject.toml`, item 10.6), required from PyPI as
+  `daedalus-tools>=0.29.0,<1` (a direct git reference blocks the PyPI
+  upload, item 12.2). The gate fails when any check has an error
   violation, and prints the report the way `daedalus linter all`
   prints it (`autotest.py` `run_linter`).
+
+- **9.8** The two CI workflows, `.gitea/workflows/ci.yml` and
+  `.github/workflows/ci.yml`, install uv at a pinned version, run
+  `uv sync --locked`, and run `uv run python autotest.py` on the matrix
+  of 3 operating systems by 3 Python versions. `--locked` fails the job
+  when `uv.lock` is stale. The two files are byte-identical.
+  - *acceptance*: `test/test_packaging.py::test_ci_files_are_identical`
+    passes, and both files contain `uv sync --locked`.
 
 ## 10. Packaging
 
 - **10.1** src layout: the package lives at `src/phronesis/`, the
   console script is `phronesis = phronesis.cli:main`, the wheel
-  requires Python 3.11 or newer.
-- **10.2** Runtime dependencies: `pyyaml`, `argcomplete`.
+  requires Python 3.11.4 or newer (the tar data filter, audit 4.3.2).
+- **10.2** Runtime dependencies: `pyyaml`, `argcomplete`. Nothing else
+  is in the wheel's `Requires-Dist`; `test/test_packaging.py` checks
+  that. The daedalus linter is not a runtime dependency (item 10.6).
 - **10.3** The `skill/` folder ships as package data: the distribution
   maps the package `phronesis._skills` to the repository folder
   `skill/` with every file included, so the registry sees the packaged
   skills through `importlib.resources` (SPEC item 2.2).
 - **10.4** Build backend is setuptools; a checkout can run
-  `python -m pip install -e .` and the CLI stays identical to the
-  installed one.
+  `uv sync` (or `python -m pip install -e .`) and the CLI stays
+  identical to the installed one.
+- **10.5** `uv.lock` is committed and is the source of truth for the
+  development environment. `uv sync` creates `.venv` in the checkout
+  from it, with the package editable and the `dev` group. `uv sync
+  --locked` fails when the lock is stale.
+  - *acceptance*: `test/test_packaging.py::test_lock_file_is_committed`
+    passes, and `uv sync --locked` succeeds from a clean clone.
+- **10.6** The `dev` dependency group holds every check and release
+  tool: `pycodestyle`, `pymarkdownlnt`, `shellcheck-py`, `setuptools`,
+  `pytest`, `pytest-cov`, `build`, `twine`, and `daedalus-tools>=0.29.0,<1`.
+  Installing phronesis therefore no longer installs `daedalus`, its
+  linter stack, or the uv wheel that daedalus-tools 0.31 declares. This is
+  a breaking change for anyone who used `pip install phronesis` to get the
+  `daedalus` command; they install `daedalus-tools` themselves.
+  - *acceptance*: `test/test_packaging.py::test_runtime_requires_are_only_pyyaml_and_argcomplete`
+    passes, and `daedalus-tools` appears only in the `dev` group.
+- **10.7** `uv tool install phronesis` puts only phronesis's own
+  console script on `PATH` unless `--with-executables-from` names
+  another package. Documentation shows the uv install with no extra
+  packages, because phronesis needs none.
 
 ## 11. Retired
 
@@ -599,9 +635,10 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **12.2** Guards, each stopping before anything is built: no
   `pyproject.toml` beside the script is exit 2; a dirty working tree
   is exit 3; a HEAD whose tags do not include `v<version>` is exit 4
-  with the tags it actually carries printed; missing
-  `python -m build` or `python -m twine` is exit 5 with the
-  `pipx inject phronesis build twine` hint; a version already on PyPI,
+  with the tags it actually carries printed; a missing `uv` on `PATH`
+  or a `python -m twine` this interpreter cannot import is exit 5, with
+  the hint to run `uv sync` in the checkout (publish never installs
+  anything); a version already on PyPI,
   or a PyPI that cannot be reached, is exit 6 (never publish blind); a
   `[project] dependencies` entry that is a direct reference
   (`name @ url`) is exit 10 with the entry printed, because PyPI
@@ -609,7 +646,8 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **12.3** The tag guard lists the tags on HEAD and accepts
   `v<version>` among them, so the `stable` and `latest` roller tags
   on the same commit never trip it.
-- **12.4** Build failure is exit 7; a `twine check` complaint (for
+- **12.4** The build is `uv build`, which writes the sdist and then the
+  wheel built from it. Build failure is exit 7; a `twine check` complaint (for
   example a README that will not render) is exit 8. Without
   `--upload` the run ends there with exit 0 and prints the command
   that would upload.
@@ -633,15 +671,15 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 - **12.9** Release tags: `v<version>` on the release commit, and the
   `stable` and `latest` roller tags moved onto the same commit
   (`git tag -f ...` plus `git push -f origin stable latest`).
-- **12.10** Release tooling dependencies (`build`, `twine`) live in
-  `requirements.txt` (SPEC item 9.5); the wheel's runtime
-  dependencies stay minimal (SPEC item 10.2).
+- **12.10** Release tooling dependencies (`build`, `twine`) live in the
+  `dev` group (SPEC item 10.6) and in `requirements.txt` (SPEC item 9.5);
+  the wheel's runtime dependencies stay minimal (SPEC item 10.2).
 
 ## 13. Tab-completion init
 
 - **13.1** `phronesis --init [--bashrc <path>] [--dry-run]` enables
   argcomplete tab completion for the phronesis command in the user's
-  shell (daedalus `init` pattern). Installing phronesis (pipx, pip,
+  shell (daedalus `init` pattern). Installing phronesis (uv, pipx, pip,
   editable) never touches the shell: completion stays dormant until
   the shell evaluates `register-python-argcomplete phronesis`, and
   this command performs that registration so the one-time setup is
@@ -656,8 +694,8 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 
 - **13.3** `register-python-argcomplete` is located first in the
   directory of the running interpreter (`sys.executable`'s folder: a
-  pipx venv, a checkout `.venv`, and a system install all put it
-  beside python), then on `PATH` via `shutil.which`. Neither is
+  uv tool venv, a pipx venv, a checkout `.venv`, and a system install all
+  put it beside python), then on `PATH` via `shutil.which`. Neither is
   found: an error is logged with the interpreter path and the run
   exits 3 (argcomplete is a declared dependency, SPEC item 10.2).
 - **13.4** Target file: `--bashrc <path>`, default `~/.bashrc`.

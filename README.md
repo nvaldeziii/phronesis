@@ -11,9 +11,18 @@ practitioner has, as opposed to abstract theory (`episteme`).
 ## Install
 
 ```bash
-pipx install phronesis       # or: pip install phronesis
+curl -LsSf https://astral.sh/uv/install.sh | sh   # or: winget install astral-sh.uv
+uv tool install phronesis
+uv tool update-shell         # once: puts uv's bin directory on PATH
+phronesis --init             # tab completion (optional)
 phronesis                    # the usage block; `phronesis catalog` lists the skills
 ```
+
+`uv tool upgrade phronesis` picks up a new release. `pipx install phronesis`
+and `pip install phronesis` work too. Users who already have a pipx install
+should `pipx uninstall phronesis` before the uv install, so only one
+`phronesis` is on `PATH`. Installed skills and `sources.json` live outside
+the tool environment and survive the switch.
 
 Requirements: Python 3.11.4 or newer (the tar data filter needs it), and
 `git` on `PATH` for skills and sources that come from a git repository.
@@ -144,7 +153,7 @@ and install with `phronesis install nolivaldez.linux-server-hardening`.
 
 - **sanity** — LF line endings, no committed private keys, file size limit
 - **linter** — `daedalus linter all` over the whole repository (the
-  daedalus linter, a declared dependency): markdown, frontmatter,
+  daedalus linter, a development dependency): markdown, frontmatter,
   ruff, pycustom, json, fences, htmljs, and shellcheck, with the
   settings in `daedalus-lint.json`
 - **builtin_feed** — `skill/builtin.json` (the packaged `builtin`
@@ -159,11 +168,13 @@ and install with `phronesis install nolivaldez.linux-server-hardening`.
 Run all checks:
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install -e .
-python autotest.py               # every check
-python autotest.py frontmatter   # only the named checks
+uv sync                          # the locked dev environment in .venv
+uv run python autotest.py        # every check
+uv run python autotest.py frontmatter   # only the named checks
 ```
+
+Without uv: `python -m pip install -r requirements.txt`, then
+`python -m pip install -e .`, then `python autotest.py`.
 
 ## Adding a skill
 

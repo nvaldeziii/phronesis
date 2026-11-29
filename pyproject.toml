@@ -4,14 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phronesis"
-version = "0.18.0"
+version = "0.19.0"
 description = "A chest of skills: list them, install them into an agent harness (vibe, ...)"
 readme = "README.md"
 requires-python = ">=3.11.4"  # tarfile data filter (audit 4.3.2)
 dependencies = [
     "pyyaml>=6.0",
     "argcomplete>=3.3",
-    # Linting engine for autotest (SPEC 9.7), from PyPI: a direct git reference blocks a PyPI upload.
+]
+
+# Development tools: uv sync installs this group (SPEC 10.5, 10.6). The
+# daedalus linter is here, not in the runtime dependencies, so installing
+# phronesis does not install daedalus (SPEC 10.6). From PyPI: a direct git
+# reference blocks a PyPI upload.
+[dependency-groups]
+dev = [
+    "pycodestyle>=2.11",
+    "pymarkdownlnt>=0.9.20",
+    "shellcheck-py>=0.10",
+    "setuptools>=68",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "build>=1.2",
+    "twine>=6.0",
     "daedalus-tools>=0.29.0,<1",
 ]
 

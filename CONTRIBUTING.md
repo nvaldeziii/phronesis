@@ -56,10 +56,12 @@ reading only that file should be able to follow the skill.
 7. Run the checks. All of them must pass:
 
    ```bash
-   python -m pip install -r requirements.txt
-   python -m pip install -e .
-   python autotest.py
+   uv sync
+   uv run python autotest.py
    ```
+
+   Without uv: `python -m pip install -r requirements.txt`, then
+   `python -m pip install -e .`, then `python autotest.py`.
 
 8. Commit with a semantic message, e.g. `feat: add skill <name>`.
    A new category is announced to users the moment the skill is

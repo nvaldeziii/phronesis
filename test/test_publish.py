@@ -41,9 +41,9 @@ def clean_runner(version, calls=None):
     return make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"stable\nv{version}\nlatest\n"),
-        (py, "-m", "build", "--version"): (0, "build 1.6.1\n"),
+        ("uv", "--version"): (0, "build 1.6.1\n"),
         (py, "-m", "twine", "--version"): (0, "twine 7.0.0\n"),
-        (py, "-m", "build"): (0, "Successfully built\n"),
+        ("uv", "build"): (0, "Successfully built\n"),
         (py, "-m", "twine", "check"): (0, "PASSED\n"),
         (py, "-m", "twine", "upload"): (0, "Uploaded\n"),
     }, calls)
@@ -66,7 +66,7 @@ def test_dirty_tree_stops_before_building():
     assert publish.cmd_publish(args, runner,
                                lambda _u: 404) == 3
     assert not any(cmd[:2] == ["git", "tag"]
-                   or cmd[1:3] == ["-m", "build"]
+                   or cmd == ["uv", "build"]
                    for cmd, _cwd in calls)
 
 
@@ -104,11 +104,26 @@ def test_tooling_missing_stops():
     runner = make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
-        (py, "-m", "build", "--version"): (127, "no module"),
+        ("uv", "--version"): (127, "no module"),
         (py, "-m", "twine", "--version"): (0, "twine\n"),
     })
     assert publish.cmd_publish(publish.parse_args([]), runner,
                                lambda _u: 404) == 5
+
+
+def test_twine_missing_stops_before_build():
+    """No twine in the interpreter is exit 5, and nothing is built (SPEC 12.2)."""
+    py = publish.PY
+    calls = []
+    runner = make_runner({
+        ("git", "status"): (0, ""),
+        ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
+        ("uv", "--version"): (0, "uv 0.11.26\n"),
+        (py, "-m", "twine", "--version"): (1, "no module"),
+    }, calls)
+    assert publish.cmd_publish(publish.parse_args([]), runner,
+                               lambda _u: 404) == 5
+    assert not any(cmd == ["uv", "build"] for cmd, _cwd in calls)
 
 
 def test_already_on_pypi_stops():
@@ -118,12 +133,12 @@ def test_already_on_pypi_stops():
     runner = make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
-        (py, "-m", "build", "--version"): (0, "build\n"),
+        ("uv", "--version"): (0, "build\n"),
         (py, "-m", "twine", "--version"): (0, "twine\n"),
     }, calls)
     assert publish.cmd_publish(publish.parse_args([]), runner,
                                lambda _u: 200) == 6
-    assert not any(cmd[1:3] == ["-m", "build"] and len(cmd) == 3
+    assert not any(cmd == ["uv", "build"]
                    for cmd, _cwd in calls)
 
 
@@ -133,7 +148,7 @@ def test_unreachable_pypi_stops():
     runner = make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
-        (py, "-m", "build", "--version"): (0, "build\n"),
+        ("uv", "--version"): (0, "build\n"),
         (py, "-m", "twine", "--version"): (0, "twine\n"),
     })
     assert publish.cmd_publish(publish.parse_args([]), runner,
@@ -146,9 +161,9 @@ def test_build_failure_is_seven():
     runner = make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
-        (py, "-m", "build", "--version"): (0, "build\n"),
+        ("uv", "--version"): (0, "build\n"),
         (py, "-m", "twine", "--version"): (0, "twine\n"),
-        (py, "-m", "build"): (1, "boom"),
+        ("uv", "build"): (1, "boom"),
     })
     assert publish.cmd_publish(publish.parse_args([]), runner,
                                lambda _u: 404) == 7
@@ -160,9 +175,9 @@ def test_twine_check_failure_is_eight():
     runner = make_runner({
         ("git", "status"): (0, ""),
         ("git", "tag", "--points-at"): (0, f"v{repo_version()}\n"),
-        (py, "-m", "build", "--version"): (0, "build\n"),
+        ("uv", "--version"): (0, "build\n"),
         (py, "-m", "twine", "--version"): (0, "twine\n"),
-        (py, "-m", "build"): (0, "built\n"),
+        ("uv", "build"): (0, "built\n"),
         (py, "-m", "twine", "check"): (1, "README failed"),
     })
     assert publish.cmd_publish(publish.parse_args([]), runner,
@@ -207,7 +222,7 @@ def test_direct_reference_dependency_stops(tmp_path, monkeypatch):
         publish.parse_args([]), clean_runner("9.9.9", calls),
         fetch_status=lambda url: 404)
     assert code == publish.EXIT_DIRECT_REF
-    assert not any(cmd[1:3] == ["-m", "build"] for cmd, _cwd in calls)
+    assert not any(cmd == ["uv", "build"] for cmd, _cwd in calls)
 
 
 def test_direct_references_lists_only_url_entries():

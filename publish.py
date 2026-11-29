@@ -5,7 +5,8 @@ repository: the script lives at the repo root, and the exact-tag guard
 accepts the release tag among several tags on HEAD (v<version> plus the
 stable/latest rollers). Guards, build, and upload only run after the
 tree is clean, HEAD carries v<version>, the version is not yet on PyPI,
-and the build and twine tooling is importable in this interpreter.
+and uv and twine are available. The build is ``uv build``. Publish never
+installs a package: a missing tool is refused with the ``uv sync`` hint.
 Credentials are never handled by this script: twine prompts or reads
 ``~/.pypirc``.
 """
@@ -111,7 +112,7 @@ def cmd_publish(args: argparse.Namespace, run_cmd=None,
 
     Returns:
         Exit code: 0 checked (or uploaded); 2 no checkout; 3 dirty
-        tree; 4 tag missing; 5 tooling missing; 6 version on PyPI or
+        tree; 4 tag missing; 5 uv or twine missing; 6 version on PyPI or
         PyPI unreachable; 7 build failed; 8 twine check failed;
         9 upload failed; 10 direct-reference dependency.
     """
@@ -145,14 +146,17 @@ def cmd_publish(args: argparse.Namespace, run_cmd=None,
                      "release first: git tag -a v%s -m \"...\"",
                      version, ", ".join(tags) or "no tags", version)
         return EXIT_TAG
-    for module in ("build", "twine"):
-        code, _output = run_cmd([PY, "-m", module, "--version"], cwd=root)
-        if code != 0:
-            LOGGER.error("python -m %s is unavailable in this "
-                         "interpreter; pipx inject phronesis build "
-                         "twine, or pip install -r requirements.txt",
-                         module)
-            return EXIT_TOOLING
+    code, _output = run_cmd(["uv", "--version"], cwd=root)
+    if code != 0:
+        LOGGER.error("uv is not on PATH; install it "
+                     "(https://docs.astral.sh/uv/), then run `uv sync` "
+                     "in the checkout")
+        return EXIT_TOOLING
+    code, _output = run_cmd([PY, "-m", "twine", "--version"], cwd=root)
+    if code != 0:
+        LOGGER.error("twine is unavailable in this interpreter; run "
+                     "`uv sync` in the checkout")
+        return EXIT_TOOLING
     status = fetch_status(
         PYPI_VERSION_URL.format(name=name, version=version))
     if status == 200:
@@ -166,11 +170,11 @@ def cmd_publish(args: argparse.Namespace, run_cmd=None,
     sdist, wheel = artifact_names(name, version)
     print(f"release   : {name} {version} "
           "(tree clean, tag exact, PyPI free)")
-    print("build     : python -m build (sdist -> wheel, chained)")
-    code, output = run_cmd([PY, "-m", "build"], cwd=root)
+    print("build     : uv build (sdist -> wheel, chained)")
+    code, output = run_cmd(["uv", "build"], cwd=root)
     if code != 0:
-        LOGGER.error("build failed; fastest repro: %s -m build --wheel"
-                     "\n%s", PY, output.strip())
+        LOGGER.error("build failed; fastest repro: uv build --wheel"
+                     "\n%s", output.strip())
         return EXIT_BUILD
     code, output = run_cmd([PY, "-m", "twine", "check",
                             f"dist/{sdist}", f"dist/{wheel}"], cwd=root)

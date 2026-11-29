@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.18.0
+version: 0.19.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,27 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.19.0
+
+### Changed
+
+- uv is the recommended install and development tool (uv plan for
+  phronesis, phases 1 to 4). `uv tool install phronesis` replaces
+  `pipx install`; `uv sync` creates the locked dev environment in
+  `.venv` from `uv.lock` (SPEC 1.3, 10.5).
+- The development dependencies are the `dev` dependency group, and the
+  daedalus linter moved there from the runtime dependencies (SPEC 10.6).
+  Installing phronesis no longer installs `daedalus`, its linter stack,
+  or the uv wheel that daedalus-tools declares. Anyone who used
+  `pip install phronesis` to get the `daedalus` command installs
+  `daedalus-tools` themselves. This is breaking for that use.
+- `requirements.txt` is generated from the `dev` group with `uv export`
+  and kept for one release (SPEC 9.5).
+- Both CI workflows install uv at a pinned version and run
+  `uv sync --locked` and `uv run python autotest.py` (SPEC 9.8).
+- `publish.py` builds with `uv build`. A missing uv or twine is refused
+  with the `uv sync` hint and never installed (SPEC 12.2, 12.4).
 
 ## 0.18.0
 
