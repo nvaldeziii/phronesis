@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.3.0
+version: 0.4.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -36,6 +36,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - [10. Phase 7: retire the linux-server-hardening repository](#10-phase-7-retire-the-linux-server-hardening-repository)
 - [11. Risks](#11-risks)
 - [12. Verification checklist](#12-verification-checklist)
+- [13. Follow-up: tab completion in Windows PowerShell](#13-follow-up-tab-completion-in-windows-powershell)
 
 <!-- toc-end -->
 
@@ -699,3 +700,57 @@ The owner does this, after 0.20.0 is on PyPI.
   once and exits 0.
 - [ ] **12.9** 0.20.0 is on PyPI before the linux-server-hardening
   repository is deleted (skills plan items 9.3, 10.4).
+
+## 13. Follow-up: tab completion in Windows PowerShell
+
+Not part of the phronesis-skills release above; it is its own change
+after 0.20.0. The same work is daedalus plan item 29.
+
+- **13.1** Problem: `phronesis --init` only registers bash
+  completion. On Windows it prints that completion is bash/zsh only
+  and writes nothing (SPEC item 13.8), so tab completion does not
+  work in PowerShell. Reported by the owner on 2026-11-30.
+- **13.2** Goal: on Windows, `phronesis --init` registers argcomplete
+  completion in the PowerShell profile, so that `phronesis <Tab>`
+  completes in a new PowerShell session. Linux behavior stays the
+  same.
+- **13.3** Approach to confirm in the spec step:
+  - **13.3.1** argcomplete 3 has PowerShell support:
+    `register-python-argcomplete --shell powershell phronesis`
+    prints a `Register-ArgumentCompleter` script. The managed block
+    in the profile runs it, for example
+    `& '<path to register-python-argcomplete>' --shell powershell phronesis | Out-String | Invoke-Expression`,
+    between the same `BEGIN` / `END phronesis init: argcomplete`
+    markers as on bash.
+  - **13.3.2** Target: `$PROFILE` (CurrentUserCurrentHost), found by
+    asking PowerShell (`pwsh`, falling back to `powershell`) for
+    `$PROFILE`, not by building the path by hand, because OneDrive
+    can redirect Documents. Create the file and its folder when they
+    are missing. A new `--profile <path>` flag overrides the target,
+    the counterpart of `--bashrc`; SPEC item 13.9 applies to it too.
+  - **13.3.3** Find `register-python-argcomplete` on Windows the way
+    SPEC item 13.3 does: `register-python-argcomplete.exe` in the
+    interpreter's `Scripts` folder under a `uv tool` venv, then
+    `PATH`.
+  - **13.3.4** Idempotence, `--dry-run`, and exit 3 work as in SPEC
+    items 13.5 to 13.7. The hint to activate is `. $PROFILE` or a new
+    PowerShell window.
+  - **13.3.5** Check that the generated completer finds the
+    `phronesis.exe` shim that `uv tool install` puts on `PATH`. If an
+    execution policy of `Restricted` stops the profile from loading,
+    print a hint (`Set-ExecutionPolicy -Scope CurrentUser
+    RemoteSigned`) and do not change the policy.
+  - **13.3.6** Keep the behavior and the block format the same as
+    daedalus plan item 29, so both tools share one design.
+- **13.4** Order of work: SPEC section 13 first (replace item 13.8
+  with a PowerShell section, add `--profile` to item 13.1, the usage
+  line, and the help text), then failing tests in `test/test_cli.py`
+  with `os.name`, the `$PROFILE` lookup, and the
+  register-python-argcomplete path faked, then the code in
+  `init_shell_completion` (`src/phronesis/cli.py`), then README, then
+  a minor version bump and a CHANGELOG entry.
+- **13.5** Done when: `uv run python autotest.py` passes, and on a
+  Windows machine after `uv tool install phronesis`, `phronesis
+  --init` in PowerShell writes the block, a new PowerShell window
+  completes `phronesis <Tab>`, and a second `--init` reports
+  `already enabled`.
