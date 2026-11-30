@@ -39,7 +39,7 @@ from phronesis.formatting import (
 )
 
 USAGE = ("phronesis [-h] [--version] [--init] [--bashrc <path>] "
-         "[--dry-run] | phronesis <verb> [<args>]")
+         "[--profile <path>] [--dry-run] | phronesis <verb> [<args>]")
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
@@ -130,7 +130,12 @@ def build_parser() -> PhronesisParser:
                              "in the shell (section 13)")
     parser.add_argument("--bashrc", metavar="<path>", type=pathlib.Path,
                         default=None,
-                        help="with --init: the target file (default ~/.bashrc)")
+                        help="with --init on bash/zsh: the target file "
+                             "(default ~/.bashrc)")
+    parser.add_argument("--profile", metavar="<path>", type=pathlib.Path,
+                        default=None,
+                        help="with --init on Windows: the PowerShell profile "
+                             "(default: $PROFILE)")
     parser.add_argument("--dry-run", action="store_true",
                         help="with --init: print the hook block, change nothing")
     offline = _offline_parent()
@@ -558,15 +563,20 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str,
 # --- tab-completion init (SPEC section 13, daedalus init pattern)
 
 
+def is_windows() -> bool:
+    """True on Windows, where the hook is a PowerShell block (SPEC 13.8)."""
+    return os.name == "nt"
+
+
 def register_script_path() -> pathlib.Path | None:
-    """This interpreter's register-python-argcomplete (SPEC item 13.3)."""
-    beside = (pathlib.Path(sys.executable).parent
-              / "register-python-argcomplete")
+    """This interpreter's register-python-argcomplete (SPEC items 13.3, 13.12)."""
+    name = "register-python-argcomplete" + (".exe" if is_windows() else "")
+    beside = pathlib.Path(sys.executable).parent / name
     # No resolve(): a venv python is a symlink into the system install;
     # resolving it would look beside the wrong python.
     if beside.is_file():
         return beside
-    found = shutil.which("register-python-argcomplete")
+    found = shutil.which(name)
     return pathlib.Path(found) if found else None
 
 
@@ -576,11 +586,91 @@ def build_hook_block(register_path: pathlib.Path) -> str:
     return f"{INIT_MARKER_BEGIN}\n{line}\n{INIT_MARKER_END}\n"
 
 
-def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool) -> int:
-    """Register the argcomplete hook in the shell (SPEC section 13)."""
-    if os.name != "posix":  # SPEC item 13.8
-        print("nothing to do: tab completion is bash/zsh only")
+def build_powershell_hook_block(register_path: pathlib.Path) -> str:
+    """The managed PowerShell hook block (SPEC item 13.11)."""
+    line = (f"& '{register_path}' --shell powershell phronesis"
+            " | Out-String | Invoke-Expression")
+    return f"{INIT_MARKER_BEGIN}\n{line}\n{INIT_MARKER_END}\n"
+
+
+def _powershell_output(command: str) -> str | None:
+    """Run one command in PowerShell with no profile; None when it fails."""
+    for shell in ("pwsh", "powershell"):  # SPEC item 13.13
+        try:
+            done = subprocess.run(
+                [shell, "-NoProfile", "-Command", command],
+                check=False, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0 and done.stdout.strip():
+            return done.stdout.strip().splitlines()[-1].strip()
+    return None
+
+
+def powershell_profile() -> pathlib.Path | None:
+    """The CurrentUserCurrentHost profile path, as PowerShell reports it."""
+    answer = _powershell_output("$PROFILE")
+    return pathlib.Path(answer) if answer else None
+
+
+def execution_policy() -> str | None:
+    """The CurrentUser execution policy, or None when it cannot be read."""
+    return _powershell_output("Get-ExecutionPolicy")
+
+
+def _init_windows(profile: pathlib.Path | None, dry_run: bool) -> int:
+    """Register the PowerShell hook in the profile (SPEC items 13.11 to 13.16)."""
+    register = register_script_path()
+    if register is None:  # SPEC item 13.12
+        print(f"phronesis: register-python-argcomplete.exe not found next to "
+              f"python ({sys.executable}) nor on PATH; reinstall phronesis "
+              f"(argcomplete is a declared dependency)", file=sys.stderr)
+        return EXIT_NO_REGISTER
+    if profile is None:
+        profile = powershell_profile()  # SPEC item 13.13
+    if profile is None:
+        print("phronesis: could not ask PowerShell for $PROFILE (neither "
+              "pwsh nor powershell answered); pass --profile <path>",
+              file=sys.stderr)
+        return EXIT_NO_REGISTER
+    existing = profile.read_text(encoding="utf-8") if profile.exists() else ""
+    if INIT_MARKER_BEGIN in existing:  # SPEC item 13.15 (13.5)
+        print(f"already enabled: {INIT_MARKER_BEGIN} found in {profile}")
         return 0
+    block = build_powershell_hook_block(register)
+    if dry_run:  # SPEC item 13.15 (13.7)
+        print(block, end="")
+        print(f"dry run: would append the block to {profile}")
+        return 0
+    content = existing
+    if content and not content.endswith("\n"):
+        content += "\n"  # never glue the marker onto a line
+    if content.strip():
+        content += "\n"  # blank line before the block (SPEC item 13.4)
+    profile.parent.mkdir(parents=True, exist_ok=True)  # SPEC item 13.13
+    profile.write_text(content + block, encoding="utf-8")
+    print(f"registered tab completion for phronesis in {profile}")
+    print("activate it now with: . $PROFILE   (or open a new PowerShell window)")
+    if execution_policy() == "Restricted":  # SPEC item 13.14
+        print("phronesis: the execution policy is Restricted, so the profile "
+              "will not load; to allow it run: Set-ExecutionPolicy -Scope "
+              "CurrentUser RemoteSigned")
+    return 0
+
+
+def init_shell_completion(bashrc: pathlib.Path | None, dry_run: bool,
+                          profile: pathlib.Path | None = None) -> int:
+    """Register the argcomplete hook in the shell (SPEC section 13)."""
+    if is_windows():  # SPEC item 13.8
+        if bashrc is not None:  # SPEC item 13.16
+            print("phronesis: --bashrc is for bash/zsh; on Windows use "
+                  "--profile", file=sys.stderr)
+            return 2
+        return _init_windows(profile, dry_run)
+    if profile is not None:  # SPEC item 13.16
+        print("phronesis: --profile is for Windows; on this system use "
+              "--bashrc", file=sys.stderr)
+        return 2
     register = register_script_path()
     if register is None:  # SPEC item 13.3
         print(f"phronesis: register-python-argcomplete not found next to "
@@ -1090,10 +1180,13 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if parsed.version:
         print(f"phronesis {version()}")
         return 0
-    if (parsed.bashrc is not None or parsed.dry_run) and not parsed.init:
-        raise UsageError("usage: phronesis --init [--bashrc <path>] [--dry-run]")
+    if ((parsed.bashrc is not None or parsed.profile is not None
+         or parsed.dry_run) and not parsed.init):
+        raise UsageError("usage: phronesis --init [--bashrc <path> | "
+                         "--profile <path>] [--dry-run]")
     if parsed.init:  # SPEC item 13.9
-        return init_shell_completion(parsed.bashrc, parsed.dry_run)
+        return init_shell_completion(parsed.bashrc, parsed.dry_run,
+                                     parsed.profile)
     verb = parsed.verb
     if verb is None:  # the apt-style usage block (SPEC item 3.10)
         show_usage()

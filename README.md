@@ -55,7 +55,7 @@ phronesis source list         list the registered sources and cache ages
 phronesis source update       re-read every source from its origin
 phronesis source remove <name>  unregister a source (installed skills stay)
 phronesis source edit         open the sources file in your $VISUAL / $EDITOR
-phronesis --init              register tab completion (bash)
+phronesis --init              register tab completion (bash, zsh, PowerShell)
 ```
 
 - Global flags: `--offline` reads only cached feeds and checkouts
@@ -107,7 +107,10 @@ phronesis --init              register tab completion (bash)
   their own memory convention.
 - Shell completion via argcomplete; `phronesis --init` registers the
   hook in `~/.bashrc` (idempotent; `--bashrc <path>` targets another
-  file, `--dry-run` prints the block without writing).
+  file, `--dry-run` prints the block without writing). On Windows it
+  registers the hook in the PowerShell profile (`$PROFILE`; `--profile
+  <path>` targets another file). Open a new PowerShell window or run
+  `. $PROFILE` to use it.
 
 The example table:
 

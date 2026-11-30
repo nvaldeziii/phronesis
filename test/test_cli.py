@@ -2,6 +2,7 @@
 source add and source edit, init (SPEC sections 3, 6, 7, 13,
 package-manager grammar)."""
 import json
+import pathlib
 import shutil
 import sys
 
@@ -9,6 +10,9 @@ import pytest
 
 from phronesis import cli, harnesses, registry, state
 from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
+
+WIN_REGISTER = "C:/tools/phronesis/Scripts/register-python-argcomplete.exe"
+WIN_BEGIN = "# BEGIN phronesis init: argcomplete"
 
 
 @pytest.fixture
@@ -984,6 +988,122 @@ def test_bashrc_and_dry_run_need_init(config, capsys):
     code, _, err = run(capsys, "--dry-run")
     assert code == 2
     code, _, err = run(capsys, "--bashrc", "/tmp/whatever")
+    assert code == 2
+    assert "--init" in err
+
+
+# --- tab-completion init on Windows: PowerShell profile (SPEC items 13.8 to 13.16)
+
+@pytest.fixture
+def windows(monkeypatch):
+    monkeypatch.setattr(cli, "is_windows", lambda: True)
+    monkeypatch.setattr(cli, "register_script_path",
+                        lambda: pathlib.Path(WIN_REGISTER))
+    monkeypatch.setattr(cli, "execution_policy", lambda: "RemoteSigned")
+
+
+def test_register_script_path_looks_for_the_exe_on_windows(
+        tmp_path, monkeypatch):
+    scripts = tmp_path / "Scripts"
+    scripts.mkdir()
+    (scripts / "register-python-argcomplete.exe").write_text("", encoding="utf-8")
+    monkeypatch.setattr(cli, "is_windows", lambda: True)
+    monkeypatch.setattr(cli.sys, "executable", str(scripts / "python.exe"))
+    assert cli.register_script_path() == scripts / "register-python-argcomplete.exe"
+
+
+def test_windows_init_writes_the_powershell_block(
+        config, capsys, tmp_path, windows):
+    profile = tmp_path / "Documents" / "PowerShell" / "profile.ps1"
+    code, out, _ = run(capsys, "--init", "--profile", str(profile))
+    assert code == 0
+    text = profile.read_text(encoding="utf-8")
+    assert text.startswith(WIN_BEGIN + "\n")
+    assert (f"& '{WIN_REGISTER}' --shell powershell phronesis"
+            " | Out-String | Invoke-Expression") in text
+    assert text.endswith("# END phronesis init: argcomplete\n")
+    assert ". $PROFILE" in out
+
+
+def test_windows_init_asks_powershell_for_the_profile(
+        config, capsys, tmp_path, windows, monkeypatch):
+    profile = tmp_path / "onedrive" / "profile.ps1"
+    monkeypatch.setattr(cli, "powershell_profile", lambda: profile)
+    code, _, _ = run(capsys, "--init")
+    assert code == 0
+    assert WIN_BEGIN in profile.read_text(encoding="utf-8")
+
+
+def test_windows_profile_lookup_failure_exits_three(
+        config, capsys, windows, monkeypatch):
+    monkeypatch.setattr(cli, "powershell_profile", lambda: None)
+    code, _, err = run(capsys, "--init")
+    assert code == 3
+    assert "--profile" in err
+
+
+def test_windows_init_is_idempotent(config, capsys, tmp_path, windows):
+    profile = tmp_path / "profile.ps1"
+    run(capsys, "--init", "--profile", str(profile))
+    before = profile.read_text(encoding="utf-8")
+    code, out, _ = run(capsys, "--init", "--profile", str(profile))
+    assert code == 0
+    assert "already enabled" in out
+    assert profile.read_text(encoding="utf-8") == before
+
+
+def test_windows_dry_run_writes_nothing(config, capsys, tmp_path, windows):
+    profile = tmp_path / "profile.ps1"
+    code, out, _ = run(capsys, "--init", "--dry-run", "--profile", str(profile))
+    assert code == 0
+    assert WIN_BEGIN in out
+    assert "dry run" in out
+    assert not profile.exists()
+
+
+def test_windows_restricted_policy_prints_a_hint_and_changes_nothing(
+        config, capsys, tmp_path, windows, monkeypatch):
+    monkeypatch.setattr(cli, "execution_policy", lambda: "Restricted")
+    profile = tmp_path / "profile.ps1"
+    code, out, _ = run(capsys, "--init", "--profile", str(profile))
+    assert code == 0
+    assert "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" in out
+    assert WIN_BEGIN in profile.read_text(encoding="utf-8")
+
+
+def test_windows_failing_policy_probe_is_ignored(
+        config, capsys, tmp_path, windows, monkeypatch):
+    monkeypatch.setattr(cli, "execution_policy", lambda: None)
+    profile = tmp_path / "profile.ps1"
+    code, _, _ = run(capsys, "--init", "--profile", str(profile))
+    assert code == 0
+    assert WIN_BEGIN in profile.read_text(encoding="utf-8")
+
+
+def test_windows_missing_register_script_exits_three(
+        config, capsys, tmp_path, windows, monkeypatch):
+    monkeypatch.setattr(cli, "register_script_path", lambda: None)
+    profile = tmp_path / "profile.ps1"
+    code, _, err = run(capsys, "--init", "--profile", str(profile))
+    assert code == 3
+    assert "register-python-argcomplete" in err
+    assert not profile.exists()
+
+
+def test_windows_rejects_bashrc(config, capsys, tmp_path, windows):
+    code, _, err = run(capsys, "--init", "--bashrc", str(tmp_path / "x"))
+    assert code == 2
+    assert "--profile" in err
+
+
+def test_posix_rejects_profile(config, capsys, tmp_path):
+    code, _, err = run(capsys, "--init", "--profile", str(tmp_path / "x"))
+    assert code == 2
+    assert "--bashrc" in err
+
+
+def test_profile_and_dry_run_need_init(config, capsys):
+    code, _, err = run(capsys, "--profile", "/tmp/whatever")
     assert code == 2
     assert "--init" in err
 

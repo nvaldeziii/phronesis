@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.20.0
+version: 0.21.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,25 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.21.0
+
+### Added
+
+- `phronesis --init` registers tab completion in Windows PowerShell:
+  the managed block runs `register-python-argcomplete.exe --shell
+  powershell`, and the target is `$PROFILE` as PowerShell reports it
+  (SPEC items 13.11 to 13.13, 13.15). `--profile <path>` overrides the
+  target on Windows, the counterpart of `--bashrc` (SPEC item 13.16).
+- On Windows, a `Restricted` execution policy prints the
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` hint; the policy
+  is never changed (SPEC item 13.14).
+
+### Changed
+
+- On Windows `--init` no longer prints that completion is unavailable;
+  it writes the PowerShell block (SPEC item 13.8). Linux and macOS
+  behavior is unchanged.
 
 ## 0.20.0
 

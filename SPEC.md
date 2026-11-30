@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.20.0
+version: 0.21.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -677,9 +677,11 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
 
 ## 13. Tab-completion init
 
-- **13.1** `phronesis --init [--bashrc <path>] [--dry-run]` enables
-  argcomplete tab completion for the phronesis command in the user's
-  shell (daedalus `init` pattern). Installing phronesis (uv, pipx, pip,
+- **13.1** `phronesis --init [--bashrc <path> | --profile <path>] [--dry-run]`
+  enables argcomplete tab completion for the phronesis command in the
+  user's shell (daedalus `init` pattern). On posix the shell is bash
+  or zsh (items 13.2 to 13.7); on Windows it is PowerShell (items 13.8
+  to 13.16). Installing phronesis (uv, pipx, pip,
   editable) never touches the shell: completion stays dormant until
   the shell evaluates `register-python-argcomplete phronesis`, and
   this command performs that registration so the one-time setup is
@@ -710,19 +712,50 @@ eval "$('<path to register-python-argcomplete>' phronesis)"
 - **13.7** `--dry-run` prints the block and the target, creating or
   appending nothing, and exits 0; an already-enabled dry run prints
   that instead.
-- **13.8** On Windows (`os.name` not `posix`), nothing applies: a
-  notice is printed (completion is bash/zsh only) and the run exits
-  0 without touching any file. When `$SHELL` names zsh and
-  `--bashrc` was not passed, a warning logs the two `bashcompinit`
+- **13.8** On posix (`os.name == "posix"`), when `$SHELL` names zsh
+  and `--bashrc` was not passed, a warning logs the two `bashcompinit`
   lines bash compatibility needs; the target is still written as
-  asked.
-- **13.9** `--bashrc` or `--dry-run` without `--init` exits 2 with a
-  usage error on stderr; the flags have no meaning on any other
-  form. `--init` runs and exits before any other dispatch, after
-  `--version`.
+  asked. On Windows (`os.name == "nt"`) the bash rules of items 13.2 to
+  13.5 and 13.7 do not apply; items 13.11 to 13.16 do.
+- **13.9** `--bashrc`, `--profile` or `--dry-run` without `--init`
+  exits 2 with a usage error on stderr; the flags have no meaning on
+  any other form. `--init` runs and exits before any other dispatch,
+  after `--version`.
 - **13.10** Only the target file is ever written (SPEC item 13.2
-  block, SPEC item 13.4 target). No package installs, no system
-  files.
+  block, SPEC item 13.4 target, SPEC item 13.13 profile). The PowerShell
+  probes in items 13.13 and 13.14 only read. No package installs, no
+  system files.
+- **13.11** On Windows the managed block is:
+
+```text
+# BEGIN phronesis init: argcomplete
+& '<path to register-python-argcomplete.exe>' --shell powershell phronesis | Out-String | Invoke-Expression
+# END phronesis init: argcomplete
+```
+
+- **13.12** On Windows `register-python-argcomplete.exe` is located
+  the way item 13.3 locates it: first beside the running interpreter
+  (the `Scripts` folder of a `uv tool` venv, a pipx venv, or a checkout
+  `.venv`), then on `PATH` via `shutil.which`. Not found: the item 13.3
+  error, exit 3.
+- **13.13** On Windows the target file is `--profile <path>` when
+  given. Otherwise it is `$PROFILE` (CurrentUserCurrentHost), read by
+  running `pwsh -NoProfile -Command $PROFILE`, falling back to
+  `powershell` when `pwsh` is absent, so that OneDrive-redirected
+  Documents are honored. When neither answers, an error names
+  `--profile` on stderr and the run exits 3. A missing profile file and
+  its folder are created on registering (never on a dry run). Existing
+  content and the blank-line rule of item 13.4 apply unchanged.
+- **13.14** On registering on Windows, the command runs
+  `powershell -NoProfile -Command Get-ExecutionPolicy`. When the answer
+  is `Restricted`, it prints the hint
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` and changes no
+  policy. A failing probe is ignored.
+- **13.15** Items 13.5 (idempotence), 13.6 (the printed activation) and
+  13.7 (`--dry-run`) apply on Windows. The activation hint is
+  `. $PROFILE` or a new PowerShell window.
+- **13.16** `--profile` on posix, and `--bashrc` on Windows, exit 2
+  with a usage error on stderr naming the flag for the platform.
 
 ## 14. Sources
 
