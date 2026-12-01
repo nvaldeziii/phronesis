@@ -18,7 +18,11 @@ phronesis --init             # tab completion (optional)
 phronesis                    # the usage block; `phronesis catalog` lists the skills
 ```
 
-`uv tool upgrade phronesis` picks up a new release. `pipx install phronesis`
+`phronesis --update` upgrades phronesis with the tool that installed it
+(`uv tool upgrade phronesis`, or pipx), prints the old and new version, and
+retries with `--system-certs` on Windows when a proxy's TLS certificate is
+not trusted; `--update --dry-run` only prints the command. It does not
+touch installed skills: `phronesis update` does that. `pipx install phronesis`
 and `pip install phronesis` work too. Users who already have a pipx install
 should `pipx uninstall phronesis` before the uv install, so only one
 `phronesis` is on `PATH`. Installed skills and `sources.json` live outside

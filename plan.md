@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.5.0
+version: 0.6.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -762,6 +762,12 @@ Requested by the owner on 2026-12-01. Not part of the phronesis-skills
 release above; it is its own change. The same work is daedalus plan
 item 31, which is the reference design; this section only lists what
 differs for phronesis.
+
+Status (2026-12-01): 14.2 to 14.5 implemented in 0.22.0 (SPEC item 3.12,
+`src/phronesis/self_update.py`, `test/test_self_update.py`), with the final
+daedalus 0.39.11 Windows behavior: the run stays in the foreground, the
+`--system-certs` retry, and the locked-launcher note. Open: the by-hand
+checks of 14.6.
 
 - **14.1** Problem: updating phronesis means knowing how it was
   installed and typing `uv tool upgrade phronesis` or `pipx upgrade

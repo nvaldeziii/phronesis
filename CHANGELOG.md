@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.21.0
+version: 0.22.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,29 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.22.0
+
+### Added
+
+- `phronesis --update [--dry-run]` upgrades phronesis itself with the tool
+  that installed it: `uv tool upgrade phronesis`, `pipx upgrade phronesis`,
+  or `pipx install --force <url>` for a pipx Git install. A checkout prints
+  the `git pull` hint; a pip install prints the command (exit 3). It prints
+  the old and new version and that installed skills are not updated
+  (SPEC item 3.12, skills plan section 14).
+- On Windows the upgrade runs in the same terminal; a uv TLS
+  `invalid peer certificate` failure is retried once with
+  `--system-certs`, and uv's failure to replace the running
+  `phronesis.exe` (os error 32) after the package was upgraded counts as a
+  success with a note (SPEC items 3.12.7, 3.12.8). Same design as daedalus
+  0.39.11.
+
+### Changed
+
+- `--update` with no skill word is no longer a retired flag form; `<skill>
+  --update` still exits 2 (SPEC item 3.2). `--dry-run` alone names both
+  `--init` and `--update` in its usage error.
 
 ## 0.21.0
 

@@ -27,7 +27,15 @@ if importlib.util.find_spec("argcomplete") is not None:  # SPEC item 1.5: option
 else:  # pragma: no cover - only hit without argcomplete
     _autocomplete = None
 
-from phronesis import completions, harnesses, registry, sources, state, version
+from phronesis import (
+    completions,
+    harnesses,
+    registry,
+    self_update,
+    sources,
+    state,
+    version,
+)
 from phronesis.formatting import (
     CATEGORY_COLOR,
     DESCRIPTION_INDENT,
@@ -39,7 +47,9 @@ from phronesis.formatting import (
 )
 
 USAGE = ("phronesis [-h] [--version] [--init] [--bashrc <path>] "
-         "[--profile <path>] [--dry-run] | phronesis <verb> [<args>]")
+         "[--profile <path>] [--dry-run] | phronesis --update [--dry-run] "
+         "| phronesis <verb> [<args>]")
+UPDATE_USAGE = "usage: phronesis --update [--dry-run]"
 
 PARSER_DESCRIPTION = "One CLI, a chest of skills (SPEC.md)."
 
@@ -58,7 +68,8 @@ PARSER_EPILOG = ("Verbs: a bare phronesis lists the bundled skills; "
                  "-f / --force is passed (-y / --yes confirms but fails "
                  "on any protected-file conflict). --offline uses only "
                  "cached feeds and checkouts; --json prints lists as "
-                 "JSON. phronesis --init registers tab completion.")
+                 "JSON. phronesis --init registers tab completion; "
+                 "phronesis --update upgrades phronesis itself.")
 
 USAGE_VERBS = (
     ("catalog", "list every skill in the registered sources"),
@@ -136,8 +147,12 @@ def build_parser() -> PhronesisParser:
                         default=None,
                         help="with --init on Windows: the PowerShell profile "
                              "(default: $PROFILE)")
+    parser.add_argument("--update", action="store_true",
+                        help="upgrade phronesis itself with the tool that "
+                             "installed it (SPEC item 3.12)")
     parser.add_argument("--dry-run", action="store_true",
-                        help="with --init: print the hook block, change nothing")
+                        help="with --init: print the hook block; with "
+                             "--update: print what would run; change nothing")
     offline = _offline_parent()
     as_json = _json_parent()
     harness_names = sorted(harnesses.HARNESS_REGISTRY) + ["all"]
@@ -1177,11 +1192,19 @@ def show_usage() -> None:
 
 def dispatch(parsed: argparse.Namespace) -> int:
     """Handle the parsed arguments (SPEC items 3.1, 3.8, sections 6, 7, 13)."""
+    if parsed.update:  # SPEC item 3.12
+        if (parsed.verb is not None or parsed.version or parsed.init
+                or parsed.bashrc is not None or parsed.profile is not None):
+            raise UsageError(UPDATE_USAGE)
+        return self_update.run(parsed.dry_run)
     if parsed.version:
         print(f"phronesis {version()}")
         return 0
-    if ((parsed.bashrc is not None or parsed.profile is not None
-         or parsed.dry_run) and not parsed.init):
+    if parsed.dry_run and not parsed.init:  # SPEC item 3.12.6
+        raise UsageError("usage: phronesis --init [--bashrc <path> | "
+                         "--profile <path>] [--dry-run] | " + UPDATE_USAGE[7:])
+    if ((parsed.bashrc is not None or parsed.profile is not None)
+            and not parsed.init):
         raise UsageError("usage: phronesis --init [--bashrc <path> | "
                          "--profile <path>] [--dry-run]")
     if parsed.init:  # SPEC item 13.9

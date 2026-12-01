@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.21.0
+version: 0.22.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -131,10 +131,11 @@ phronesis/
     (SPEC item 14.10), and `source edit` (SPEC item 14.8). The flat 0.9.x forms `edit-source` and `add-source`
     are retired, and like the SPEC item 3.2 flag forms not
     aliases: they exit 2 as unknown commands.
-- **3.2** The old flag forms (`<skill> --install`, `--update`,
+- **3.2** The old flag forms (`<skill> --install`, `<skill> --update`,
   `--uninstall`, `-l` / `--list`, bare `<category>` filtering) were
   removed with the package-manager refactor and are not aliases:
-  they exit 2 as unknown commands.
+  they exit 2 as unknown commands. A top-level `--update` with no
+  skill word is the self-update of item 3.12, not this retired form.
 - **3.3** Listing format (`catalog`, `search`, `show`):
   - **3.3.1** First line `Phronesis Version: <version>`. When at
     least one skill is listed, a blank line and the table follow.
@@ -196,7 +197,7 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   package is not installed (guarded import). The completion
   candidates are the subcommand verbs, the `source` sub-verbs
   (`add`, `edit` - SPEC item 3.1.2), the `--harness` choices,
-  and the flags (`--version`, `--init`, `--bashrc`, `--dry-run`,
+  and the flags (`--version`, `--init`, `--update`, `--bashrc`, `--dry-run`,
   `-f` / `--force`, `--project`, `--source`; SPEC item 3.8.2 for
   its values).
   - **3.8.1** Skill names are deliberately not completed on any
@@ -245,6 +246,66 @@ python-tdd   builtin.python-tdd  1.2.0    development  builtin
   - **3.11.3** A word that names no catalog entry exits 2 with
     the SPEC item 3.5 close matches over the ids and names of
     every registered source.
+- **3.12** `phronesis --update [--dry-run]` upgrades phronesis itself
+  with the tool that installed it (skills plan section 14; the same
+  design as daedalus SPEC item 3.15). It takes no verb and no other
+  option. `phronesis update` stays the verb that updates installed
+  skills (section 7).
+  - **3.12.1** Detection, first match wins, from `sys.prefix` and the
+    `direct_url.json` of the `phronesis` distribution:
+    - **3.12.1.1** Checkout: `dir_info.editable` is true or `url` is a
+      `file://` path. Print `phronesis runs from a checkout at <path>;
+      update it with git pull`, run nothing, exit 0.
+    - **3.12.1.2** uv tool: `sys.prefix` is under `uv tool dir`. The
+      command is `uv tool upgrade phronesis`.
+    - **3.12.1.3** pipx: `sys.prefix` is under `pipx environment
+      --value PIPX_LOCAL_VENVS`. A PyPI install runs `pipx upgrade
+      phronesis`; a Git install (`vcs_info` present) runs `pipx install
+      --force <url>`, because `pipx upgrade` does not pull the
+      repository.
+    - **3.12.1.4** Anything else: run nothing, print `phronesis was not
+      installed by uv or pipx; upgrade it with pip install --upgrade
+      phronesis`, exit 3.
+  - **3.12.2** The upgrade tool (`uv` or `pipx`) is not on `PATH`: print
+    which tool is needed, exit 3.
+  - **3.12.3** Output: `phronesis <old version>`, `running: <command>`,
+    then the command's own output. After success a fresh `python -m
+    phronesis --version` reads the new version, and one of `phronesis
+    updated <old> -> <new>` or `phronesis <version> is already up to
+    date` is printed, followed by `installed skills are not updated; run
+    'phronesis update'`. Exit 0.
+  - **3.12.4** `--dry-run` prints `method: <method>` and `would run:
+    <command>` (or the item 3.12.1 message), runs nothing, exits 0.
+  - **3.12.5** The upgrade command fails: print `upgrade failed with exit
+    <code>; run it by hand: <command>`, exit 4.
+  - **3.12.6** Usage errors, exit 2: `--update` with a verb, `--version`,
+    `--init`, `--bashrc`, or `--profile`; `--dry-run` without `--init`
+    or `--update`.
+  - **3.12.7** Windows: the command runs in the foreground, in the same
+    terminal, and its output is shown as it runs and also kept. uv's
+    `phronesis.exe` keeps its own file open while it runs, so uv upgrades
+    the package and then fails with `Failed to install entrypoint` and
+    `os error 32`. When the last command fails with both marks and a
+    fresh `--version` differs from the old version, the run counts as a
+    success: print `note: uv could not replace the running phronesis.exe;
+    the package is updated and the current launcher keeps working`, then
+    the item 3.12.3 lines, exit 0. Otherwise item 3.12.5 applies. A
+    release that changes the `phronesis.cli:main` entry point or the
+    tool's Python says in its CHANGELOG entry to run `uv tool upgrade
+    phronesis` with phronesis closed.
+  - **3.12.8** Windows, TLS retry: when a `uv` command fails and its
+    output holds `invalid peer certificate`, print `warning: uv could
+    not verify a TLS certificate; retrying with --system-certs (the
+    Windows certificate store)`, then `running: <command>
+    --system-certs`, and run it once more with `--system-certs`
+    appended. A command that already has the flag, and pipx commands,
+    are not retried. The retry's result decides items 3.12.3, 3.12.5,
+    and 3.12.7; a failed retry prints the retried command.
+  - **3.12.9** Tests: `test/test_self_update.py` fakes `sys.prefix`,
+    `direct_url.json`, the uv tool dir, the pipx venvs folder, the tool
+    lookup, the command runner, `os.name`, the fresh version, and the
+    streamed output. The Windows behavior was verified by hand for
+    daedalus 0.39.11 (daedalus plan item 31).
 
 ## 4. Skill registry and front matter
 

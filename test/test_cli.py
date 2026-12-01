@@ -83,7 +83,7 @@ def test_flat_source_forms_are_retired(config, capsys):
 def test_old_flag_forms_exit_two(config, capsys):
     code, _, _ = run(capsys, "python-tdd", "--install")
     assert code == 2
-    code, _, _ = run(capsys, "--update")
+    code, _, _ = run(capsys, "python-tdd", "--update")  # SPEC item 3.2; bare --update is item 3.12
     assert code == 2
     code, _, _err = run(capsys, "--list")
     assert code == 2
