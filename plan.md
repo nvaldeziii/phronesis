@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.4.0
+version: 0.5.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -37,6 +37,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - [11. Risks](#11-risks)
 - [12. Verification checklist](#12-verification-checklist)
 - [13. Follow-up: tab completion in Windows PowerShell](#13-follow-up-tab-completion-in-windows-powershell)
+- [14. Follow-up: self-update with phronesis --update](#14-follow-up-self-update-with-phronesis---update)
 
 <!-- toc-end -->
 
@@ -754,3 +755,42 @@ after 0.20.0. The same work is daedalus plan item 29.
   --init` in PowerShell writes the block, a new PowerShell window
   completes `phronesis <Tab>`, and a second `--init` reports
   `already enabled`.
+
+## 14. Follow-up: self-update with phronesis --update
+
+Requested by the owner on 2026-12-01. Not part of the phronesis-skills
+release above; it is its own change. The same work is daedalus plan
+item 31, which is the reference design; this section only lists what
+differs for phronesis.
+
+- **14.1** Problem: updating phronesis means knowing how it was
+  installed and typing `uv tool upgrade phronesis` or `pipx upgrade
+  phronesis` (SPEC item 1.3, README). `phronesis source update`
+  refreshes feeds only, not phronesis.
+- **14.2** Goal: `phronesis --update [--dry-run]` finds the install
+  method and runs the matching upgrade, with the detection, output,
+  `--dry-run`, and exit codes of daedalus plan items 31.3 to 31.5,
+  for the distribution `phronesis`.
+- **14.3** Conflict with SPEC item 3.2: `--update` is listed there as
+  a retired flag form that exits 2. The spec step takes `--update`
+  out of that list and says it now means a self-update, takes no
+  skill name, and is a usage error (exit 2) when a skill or a
+  subcommand follows it, so the old `<skill> --update` form still
+  exits 2. A test keeps that.
+- **14.4** After a successful update, print one hint line:
+  `installed skills are not updated; run 'phronesis update'` (SPEC
+  item 7.1), so `--update` and `update` are not confused. The help
+  text of both says which one updates what.
+- **14.5** Order of work: SPEC section 3 (item 3.2, the usage block of
+  item 3.10, and a new item for `--update`) and section 10
+  (packaging: `phronesis --update` as the normal way to update), then
+  failing tests in `test/test_cli.py` (the daedalus plan item 31.7.2
+  cases), then the code in a new `src/phronesis/self_update.py` and
+  the flag in `src/phronesis/cli.py`, then README, then a minor
+  version bump and a CHANGELOG entry.
+- **14.6** Done when: `uv run python autotest.py` passes, and with
+  `uv tool install phronesis` one release behind, `phronesis
+  --update` installs the newest release and prints both versions,
+  and a second run reports `already up to date`, on the Raspberry Pi
+  and on Windows in PowerShell. `phronesis linux-server-hardening
+  --update` still exits 2.
