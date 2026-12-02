@@ -1,7 +1,12 @@
 """Registry tests: front matter contract and the bundled SKILLS scan (SPEC section 4)."""
+import pathlib
+
 import pytest
+import yaml
 
 from phronesis import registry
+
+BUNDLED_TDD = pathlib.Path(__file__).resolve().parents[1] / "skill" / "python-tdd" / "SKILL.md"
 
 GOOD = """---
 name: python-tdd
@@ -35,9 +40,11 @@ def test_parse_frontmatter_rejects_malformed(text):
 
 def test_skills_loads_the_bundled_python_tdd():
     assert "python-tdd" in registry.load_skills()
+    # read the front matter directly, so the expected values do not come from the registry
+    front = yaml.safe_load(BUNDLED_TDD.read_text(encoding="utf-8").split("---")[1])
     skill = registry.load_skills()["python-tdd"]
-    assert skill.version == "1.2.0"
-    assert skill.category == "development"
+    assert skill.version == front["version"]
+    assert skill.category == front["category"] == "development"
     assert skill.description
     assert (skill.source_dir / "SKILL.md").is_file()
 

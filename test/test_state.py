@@ -53,7 +53,7 @@ def test_record_replaces_same_entry_keeps_others():
                            pathlib.Path("/p/SKILL.md"))
     assert len(entries) == 2
     entry = next(e for e in entries if e["name"] == "python-tdd")
-    assert entry["version"] == "1.2.0"
+    assert entry["version"] == skill.version
     assert entry["harness"] == "vibe"
     assert entry["scope"] == "project"
 

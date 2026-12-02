@@ -11,6 +11,8 @@ import pytest
 from phronesis import cli, harnesses, registry, state
 from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 
+# the bundled skill's live version, so a skill bump needs no test edits
+TDD_VERSION = registry.load_skills()["python-tdd"].version
 WIN_REGISTER = "C:/tools/phronesis/Scripts/register-python-argcomplete.exe"
 WIN_BEGIN = "# BEGIN phronesis init: argcomplete"
 
@@ -54,7 +56,7 @@ def test_catalog_lists_every_skill(config, capsys):
     code, out, _err = run(capsys, "catalog")
     assert code == 0
     assert out.startswith("Phronesis Version:")
-    assert "python-tdd" in out and "1.2.0" in out and "development" in out
+    assert "python-tdd" in out and TDD_VERSION in out and "development" in out
     assert "builtin" in out and "source" in out
     assert "builtin.python-tdd" in out  # the id column (SPEC item 3.3.3)
     assert "fiona" in out
@@ -182,7 +184,7 @@ def test_install_writes_skill_and_state(config, capsys):
     assert str(target) in out
     entries = state.load(state.state_path())
     assert [e["name"] for e in entries] == ["python-tdd"]
-    assert entries[0]["version"] == "1.2.0"
+    assert entries[0]["version"] == TDD_VERSION
     assert entries[0]["scope"] == "global"
 
 
@@ -250,8 +252,8 @@ def test_install_prints_draft_and_confirms(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", answer)
     code, out, err = run(capsys, "install", "python-tdd")
     assert code == 0
-    assert "would install python-tdd 1.2.0 (vibe, global)" in out
-    assert "installed python-tdd 1.2.0" in out
+    assert f"would install python-tdd {TDD_VERSION} (vibe, global)" in out
+    assert f"installed python-tdd {TDD_VERSION}" in out
     assert "proceed with 1 install(s)? [Y/n]" in err
     assert prompts == [""]  # the question is printed to stderr, not the ask
 
@@ -260,7 +262,7 @@ def test_install_prompt_default_is_yes(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     code, out, _ = run(capsys, "install", "python-tdd")
     assert code == 0
-    assert "installed python-tdd 1.2.0" in out
+    assert f"installed python-tdd {TDD_VERSION}" in out
 
 
 def test_install_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
@@ -291,7 +293,7 @@ def test_install_same_version_is_up_to_date(config, capsys, monkeypatch):
     run(capsys, "install", "python-tdd", "-f")
     code, out, _err = run(capsys, "install", "python-tdd")
     assert code == 0
-    assert "python-tdd 1.2.0 is already up to date (vibe, global)" in out
+    assert f"python-tdd {TDD_VERSION} is already up to date (vibe, global)" in out
     assert "nothing to install" in out
     assert state.load(state.state_path())[0]["path"].endswith(
         "python-tdd/SKILL.md")
@@ -303,14 +305,14 @@ def test_install_older_version_shows_the_update_path(config, capsys, monkeypatch
     target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
               / "SKILL.md")
     body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
-    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
     code, out, _ = run(capsys, "install", "python-tdd")
     assert code == 0
-    assert "would update python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
-    assert "updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
+    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
+    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
     assert target.read_text(encoding="utf-8") == body
-    assert state.load(state.state_path())[0]["version"] == "1.2.0"
+    assert state.load(state.state_path())[0]["version"] == TDD_VERSION
 
 
 def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
@@ -321,7 +323,7 @@ def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
     memories.write_text("precious\n", encoding="utf-8")
     body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     target = memories.parent / "SKILL.md"
-    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
     run(capsys, "install", "python-tdd")
     assert memories.read_text(encoding="utf-8") == "precious\n"
@@ -335,7 +337,7 @@ def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
     code, out, _ = run(capsys, "install", "python-tdd", "--force")
     assert code == 0
     assert "would install python-tdd" in out
-    assert "installed python-tdd 1.2.0" in out
+    assert f"installed python-tdd {TDD_VERSION}" in out
 
 
 # --- draft colors (SPEC item 6.14)
@@ -347,7 +349,7 @@ def test_install_draft_is_plain_without_color(config, capsys, monkeypatch):
     code, out, _ = run(capsys, "install", "python-tdd")
     assert code == 0
     assert "\x1b[" not in out
-    assert "would install python-tdd 1.2.0 (vibe, global)" in out
+    assert f"would install python-tdd {TDD_VERSION} (vibe, global)" in out
 
 
 def test_install_draft_colorizes_name_and_version(
@@ -358,7 +360,7 @@ def test_install_draft_colorizes_name_and_version(
     code, out, _ = run(capsys, "install", "python-tdd")
     assert code == 0
     assert f"{NAME_COLOR}python-tdd" in out
-    assert f"{VERSION_COLOR}1.2.0" in out
+    assert f"{VERSION_COLOR}{TDD_VERSION}" in out
 
 
 def test_update_path_draft_colorizes_the_installed_version(
@@ -370,13 +372,13 @@ def test_update_path_draft_colorizes_the_installed_version(
     body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
     target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
               / "SKILL.md")
-    target.write_text(body.replace("version: 1.2.0", "version: 1.0.0"),
+    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
     code, out, _ = run(capsys, "install", "python-tdd")
     assert code == 0
     assert f"{CATEGORY_COLOR}1.0.0" in out
-    assert f"{VERSION_COLOR}1.2.0" in out
-    assert "updated python-tdd 1.0.0 -> 1.2.0" in out
+    assert f"{VERSION_COLOR}{TDD_VERSION}" in out
+    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION}" in out
 
 
 def test_short_force_flag_matches_long(config, capsys):
@@ -414,7 +416,7 @@ def test_update_skips_a_current_skill_without_prompting(config, capsys):
     run(capsys, "install", "python-tdd", "-f")
     code, out, err = run(capsys, "update", "python-tdd")
     assert code == 0  # SPEC item 7.9: same version, no prompt
-    assert "python-tdd 1.2.0 is already up to date" in out
+    assert f"python-tdd {TDD_VERSION} is already up to date" in out
     assert "proceed" not in err
     assert "nothing to update" in out
 
@@ -431,9 +433,9 @@ def test_update_refreshes_installed_skills(config, capsys):
                                                          encoding="utf-8")
     code, out, _err = run(capsys, "update", "-f")
     assert code == 0
-    assert "would update python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
-    assert "1.0.0 -> 1.2.0" in out
-    assert state.load(path)[0]["version"] == "1.2.0"
+    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
+    assert f"1.0.0 -> {TDD_VERSION}" in out
+    assert state.load(path)[0]["version"] == TDD_VERSION
     installed = (skills_root / "python-tdd" / "SKILL.md").read_text(
         encoding="utf-8")
     assert "-old one-" not in installed
@@ -488,8 +490,8 @@ def test_update_reinstalls_a_missing_target(config, capsys, tmp_path):
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update", "-f")
     assert code == 0
-    assert "would reinstall python-tdd 1.2.0 (vibe, global)" in out
-    assert "1.1.0 -> 1.2.0" in out
+    assert f"would reinstall python-tdd {TDD_VERSION} (vibe, global)" in out
+    assert f"1.1.0 -> {TDD_VERSION}" in out
     assert (skills_root / "python-tdd" / "SKILL.md").is_file()
 
 
@@ -505,10 +507,10 @@ def test_update_named_skill_only(config, capsys, monkeypatch):
     state.save(entries, path)
     code, out, _ = run(capsys, "update", "python-tdd", "-f")
     assert code == 0
-    assert "updated python-tdd 1.0.0 -> 1.2.0" in out
+    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION}" in out
     assert "memory" not in out
     versions = {e["name"]: e["version"] for e in state.load(path)}
-    assert versions == {"python-tdd": "1.2.0", "memory": "1.0.0"}
+    assert versions == {"python-tdd": TDD_VERSION, "memory": "1.0.0"}  # untouched
 
 
 def test_update_named_unknown_exits_two(config, capsys):
@@ -533,7 +535,7 @@ def test_update_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
     old.write_text("-old one-\n", encoding="utf-8")
     code, out, err = run(capsys, "update")
     assert code == 0
-    assert "would update python-tdd 1.0.0 -> 1.2.0 (vibe, global)" in out
+    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
     assert "aborted" in out
     assert "proceed with 1 update(s)? [Y/n]" in err
     assert old.read_text(encoding="utf-8") == "-old one-\n"
@@ -550,7 +552,7 @@ def test_update_prompt_default_is_yes(config, capsys, monkeypatch):
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update")
     assert code == 0
-    assert "updated python-tdd 1.1.0 -> 1.2.0" in out
+    assert f"updated python-tdd 1.1.0 -> {TDD_VERSION}" in out
 
 
 def test_update_force_skips_the_prompt(config, capsys, monkeypatch):
@@ -566,7 +568,7 @@ def test_update_force_skips_the_prompt(config, capsys, monkeypatch):
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update", "--force")
     assert code == 0
-    assert "updated python-tdd 1.1.0 -> 1.2.0" in out
+    assert f"updated python-tdd 1.1.0 -> {TDD_VERSION}" in out
 
 
 def test_update_with_no_bundled_target_prompts_nothing(config, capsys):
@@ -768,7 +770,7 @@ def test_uninstall_removes_skill_and_state(config, capsys, monkeypatch):
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     code, out, _ = run(capsys, "uninstall", "python-tdd")
     assert code == 0
-    assert "removed python-tdd 1.2.0 (vibe, global)" in out
+    assert f"removed python-tdd {TDD_VERSION} (vibe, global)" in out
     assert not target.exists()
     assert state.load(state.state_path()) == []
 
@@ -873,7 +875,7 @@ def test_update_preserves_a_locally_edited_memory(config, capsys):
     state.save(entries, state_path)
     run(capsys, "update", "-f")
     assert memories.read_text(encoding="utf-8") == "keep me\n"
-    assert state.load(state_path)[0]["version"] == "1.2.0"
+    assert state.load(state_path)[0]["version"] == TDD_VERSION
 
 
 def test_update_adds_a_missing_memory_file(config, capsys):
@@ -1188,7 +1190,7 @@ def test_list_gives_each_version_its_own_row(config, capsys):
     claude = str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd")
     vibe = str(config.parent / "home" / ".vibe" / "skills" / "python-tdd")
     assert f"claude-code 0.0.1 {claude}" in out  # harness and version inline
-    assert f"vibe 1.2.0 {vibe}" in out
+    assert f"vibe {TDD_VERSION} {vibe}" in out
 
 
 def test_list_one_entry_when_one_harness_is_untracked(config, capsys):
@@ -1199,7 +1201,7 @@ def test_list_one_entry_when_one_harness_is_untracked(config, capsys):
     assert code == 0
     table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
     assert len(table_rows) == 1
-    assert f"claude-code 1.2.0 {claude}" in out
+    assert f"claude-code {TDD_VERSION} {claude}" in out
 
 
 
@@ -1226,7 +1228,7 @@ def test_list_cuts_a_long_install_path_to_the_width(config, capsys, monkeypatch)
     assert code == 0
     line = next(line for line in out.splitlines() if line.startswith("        claude-code"))
     assert len(line) <= 60
-    assert line.startswith("        claude-code 1.2.0 ...")
+    assert line.startswith(f"        claude-code {TDD_VERSION} ...")
     assert line.endswith("/.claude/skills/python-tdd")
 
 
