@@ -170,8 +170,8 @@ Phronesis Version: 0.7.0
 
 skill        id                 version  category     source
 -----------  -----------------  -------  -----------  -------
-python-tdd   builtin.python-tdd  1.2.0    development  builtin
-        Minimalist TDD architect for Python work
+python-tdd   builtin.python-tdd  2.0.0    development  builtin
+        Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints).
 ```
 
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`

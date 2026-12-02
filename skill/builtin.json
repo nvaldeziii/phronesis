@@ -38,7 +38,7 @@
     {
       "id": "builtin.python-tdd",
       "name": "python-tdd",
-      "description": "Minimalist TDD architect for Python work",
+      "description": "Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints).",
       "category": "development",
       "install": {
         "type": "local",
