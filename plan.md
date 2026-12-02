@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.6.0
+version: 0.7.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -38,6 +38,12 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - [12. Verification checklist](#12-verification-checklist)
 - [13. Follow-up: tab completion in Windows PowerShell](#13-follow-up-tab-completion-in-windows-powershell)
 - [14. Follow-up: self-update with phronesis --update](#14-follow-up-self-update-with-phronesis---update)
+- [15. Review 2026-12-02: architecture, UX, and libraries](#15-review-2026-12-02-architecture-ux-and-libraries)
+  - [15.1 What to keep](#151-what-to-keep)
+  - [15.2 Flaws](#152-flaws)
+  - [15.3 Architecture](#153-architecture)
+  - [15.4 Third-party libraries](#154-third-party-libraries)
+  - [15.5 Consistency with daedalus and fiona-assistant](#155-consistency-with-daedalus-and-fiona-assistant)
 
 <!-- toc-end -->
 
@@ -800,3 +806,123 @@ checks of 14.6.
   and a second run reports `already up to date`, on the Raspberry Pi
   and on Windows in PowerShell. `phronesis linux-server-hardening
   --update` still exits 2.
+
+## 15. Review 2026-12-02: architecture, UX, and libraries
+
+A review of phronesis 0.22.0 (`d36a855`). The test suite was green when
+it ran (368 passed). Each item says what is wrong, how it was seen,
+and the proposed fix. Items marked *confirmed* were reproduced or read
+directly in the code. Like the rest of this plan, nothing here is
+behavior yet: SPEC changes first.
+
+### 15.1 What to keep
+
+- **15.1.1** These parts are sound and should stay: the uniform
+  source-feed pipeline (bundled skills are just the `builtin` source),
+  the mandatory `files` whitelist, protected files, hashed installs
+  with `verify`, lock files, `yaml.safe_load` everywhere, https-only
+  git with a `-` guard, and the tar data filter.
+- **15.1.2** The usage block when phronesis runs with no verb is a good
+  first screen. The fiona plan (item 4.1) borrows it.
+
+### 15.2 Flaws
+
+- **15.2.1** *Confirmed.* `install` and `uninstall` pick different
+  harnesses. With no `--harness`, `install` writes to every detected
+  harness (`harnesses.default_targets()`, `cli.py:1240`), but
+  `uninstall` removes from the first detected one only
+  (`harnesses.default_name()`, `cli.py:1254`).
+  - **15.2.1.1** On a machine with both `~/.vibe` and `~/.claude`,
+    `phronesis install x` followed by `phronesis uninstall x` leaves
+    the Claude Code copy behind.
+  - **15.2.1.2** The README still says the default is "the first one
+    whose config directory exists".
+  - **15.2.1.3** Fix: give `uninstall` the same default as `install`
+    (every harness that has the skill recorded), and update the
+    README.
+- **15.2.2** Remote installs default to yes. The prompt is
+  `proceed? [Y/n]` (`cli.py:487`), so pressing Enter installs. A skill
+  is a set of instructions that an agent with shell access will
+  follow, so a skill from a third-party feed deserves the same caution
+  as a script. daedalus defaults to **No** for the same action. Fix:
+  default to No whenever the plan includes a skill from a source other
+  than `builtin`, and keep `[Y/n]` for builtin-only plans.
+- **15.2.3** The confirmation flags mean something different from the
+  sibling tools. `-f`/`--force` skips the question, while `-y`/`--yes`
+  confirms but fails on a protected-file conflict. In daedalus, `-y`
+  means "yes" and `--force` means "take a republished version", so
+  someone who uses both tools will reach for the wrong flag.
+  - **15.2.3.1** Fix: `-y` answers yes to the plan.
+  - **15.2.3.2** A protected-file conflict needs an explicit
+    `--keep-protected` or `--overwrite-protected`.
+  - **15.2.3.3** Deprecate `-f` as a way to skip the prompt.
+- **15.2.4** On Windows, the cache roams. `config_home` puts both state
+  and the git and archive cache under `%APPDATA%` (Roaming), so on a
+  domain machine every cached clone travels with the user profile.
+  Item 15.4.1 proposes the fix.
+- **15.2.5** The hand-written lock and zip checks are weaker than
+  daedalus.
+  - **15.2.5.1** `state.locked` (`state.py:75`) uses `fcntl.flock` or
+    `msvcrt.locking`. On Windows, `LK_LOCK` gives up after about 10
+    seconds and raises a bare `OSError`, with no friendly message.
+  - **15.2.5.2** `_extract_zip_safe` (`sources.py:788`) checks only for
+    a leading `/`, not `\` or a drive letter. Python's `zipfile`
+    already sanitizes those, so this is not exploitable, but the check
+    is misleading.
+  - **15.2.5.3** The size cap trusts the archive's declared
+    `file_size` (daedalus plan item 33.2.3).
+  - **15.2.5.4** Fix: use `filelock` with a timeout and a message, and
+    the shared safe-extract helper (item 15.3.1).
+- **15.2.6** *Confirmed.* A checkout reports the wrong version.
+  `.venv/bin/phronesis` prints `phronesis 0.19.0`, while
+  `pyproject.toml` says `0.22.0`: the editable install's metadata is
+  stale. Run development commands through `uv run`, which syncs first,
+  or read the version from `pyproject.toml` when running from a
+  checkout (daedalus plan item 33.2.1).
+- **15.2.7** User-facing text cites SPEC and audit items. Error
+  messages such as `... (audit item 2.4.3)` and `(SPEC item 14.2.2.3)`
+  reach users, who have neither document. Keep those citations in
+  comments.
+
+### 15.3 Architecture
+
+- **15.3.1** phronesis duplicates daedalus plumbing.
+  - **15.3.1.1** After renaming, `self_update.py` differs from
+    daedalus's by 42 diff lines.
+  - **15.3.1.2** `publish.py`, the completion setup, the feed cache,
+    the git fetch with protocol allow-list, the archive extraction,
+    atomic writes, and the lock all exist in both projects, and they
+    are already drifting apart (daedalus plan item 33.4.1).
+  - **15.3.1.3** Proposal: a small shared package that all three tools
+    depend on. Start with `self_update`, completion, and `publish`.
+- **15.3.2** `cli.py` is 1302 lines and mixes the parser, install and
+  update logic, protected-file prompts, completion setup for bash and
+  PowerShell, table rendering, and the `source` verbs. Split it the way
+  daedalus did: `cli.py` (parser and dispatch), `install.py`,
+  `completion.py` (or the shared package), and `render.py`.
+
+### 15.4 Third-party libraries
+
+- **15.4.1** Use `platformdirs` (from the tox-dev organization, widely
+  used, pure Python): `user_config_dir("phronesis")` for
+  `sources.json` and `installed.json`, and `user_cache_dir` (Local, not
+  Roaming, on Windows) for the cache. Keep `PHRONESIS_CONFIG` as the
+  override, and read the old location once so existing installs
+  migrate.
+- **15.4.2** Use `filelock`, which daedalus already depends on, in
+  place of `state.locked`.
+- **15.4.3** Keep `pyyaml` and `argcomplete`. A small runtime
+  dependency list is a feature for a tool installed with
+  `uv tool install`.
+
+### 15.5 Consistency with daedalus and fiona-assistant
+
+- **15.5.1** daedalus plan item 33.6 compares the three tools'
+  confirmation defaults, prompt flags, self-update, data folders, and
+  local-git opt-in.
+- **15.5.2** One convention for all three: `-y`/`--yes` answers yes;
+  remote content defaults to **No**; `phronesis self update` and
+  `phronesis self completion` act on the tool itself. Keep `--update`
+  and `--init` as hidden aliases for one minor release. A
+  `self update` verb also ends the near-collision between
+  `phronesis --update` (the tool) and `phronesis update` (the skills).
