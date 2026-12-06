@@ -14,6 +14,14 @@ only; this file holds the history (audit item 5.2.2).
 
 ### Added
 
+- `show <skill>` prints the installed state after the table: one
+  `installed: <version> (<harness>, <scope>)` line per matching state
+  entry, with `- update available` after it when the version differs, or
+  `installed: no` (SPEC item 3.6.1). `outdated [skill]` takes an optional
+  name or id and shows only that skill's installs; an unknown word exits 2
+  with close matches and fetches nothing (SPEC item 15.9.1). A test keeps
+  python-tdd's worked example 6.1 consistent with rule 1.1.1 (SPEC item
+  9.3.2).
 - Skill dependencies. A `SKILL.md` may declare `dependencies:
   ["builtin.sectionize-markdown>=1.0.0", ...]`, any number of requirement
   strings `<group>.<name>[<op>x.y.z[,<op>x.y.z...]]` with `==`, `!=`, `>=`,

@@ -51,7 +51,7 @@ phronesis uninstall <skill>   remove it again (--project for the project scope)
 phronesis update [skill]      update every installed skill, or just one
 phronesis list                list every installation, tracked or untracked
 phronesis verify              check installed files against the recorded hashes
-phronesis outdated            compare installed versions with the origins
+phronesis outdated [skill]    compare installed versions with the origins
 phronesis export <file>       write the installed set as a lock file (- for stdout)
 phronesis import <file>       install the set a lock file records
 phronesis source add <ref>    register a source feed (path, URL, or repo)

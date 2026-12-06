@@ -445,16 +445,20 @@ The owner decided every finding; the fixes landed in the 0.23.0 tree
   description: "property-based testing (hypothesis), coverage" were
   added to the front matter, `skill/builtin.json`, the README table,
   and the SPEC sample row. Widening `search` to SKILL.md bodies:
-  not done, owner decision.
+  not done, owner decision: search stays catalog-only (SPEC item
+  3.4.1).
 - **7.5** Finding 3.2.2 (sibling link): done. python-tdd declares
   `dependencies: ["builtin.sectionize-markdown>=1.0.0"]` (SPEC
   section 16), as does memory, whose files also link to that skill.
   specification-writer already did. The relative links stay and now
   resolve. fiona is untouched.
 - **7.6** The doc-consistency gate idea (3.1.1.5, open question
-  6.1): not done, owner decision. Open questions 6.4 (`show` revealing
-  installed state) and 6.5 (`outdated` taking a skill argument): not
-  done, owner decision.
+  6.1): done. A test checks that every exception class in example item
+  6.1 is a valid red in rule 1.1.1 and that 6.1 cites 1.1.1 (SPEC item
+  9.3.2). Open question 6.4 (`show` revealing installed state): done,
+  `show` prints the `installed:` lines (SPEC item 3.6.1). Open question
+  6.5 (`outdated` taking a skill argument): done, `outdated [skill]`
+  (SPEC item 15.9.1).
 - **7.7** Open question 6.6 (the template issue across skills): done
   once, in the template (item 7.3). Open questions 6.2 and 6.3 need no
   action.

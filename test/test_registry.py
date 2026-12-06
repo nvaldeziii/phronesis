@@ -1,5 +1,6 @@
 """Registry tests: front matter contract and the bundled SKILLS scan (SPEC section 4)."""
 import pathlib
+import re
 
 import pytest
 import yaml
@@ -17,6 +18,7 @@ category: development
 """
 BAD_VERSION = GOOD.replace("1.2.0", "1.2")
 BAD_CATEGORY = GOOD.replace("development", "Development")
+RED_EXCEPTIONS = r"`(\w+(?:Error|Exception))`"  # an exception class in backticks
 
 
 def test_parse_frontmatter_reads_every_key():
@@ -74,3 +76,42 @@ def test_skills_in_category_filters_by_label():
     assert registry.skills_in_category("development") == {"python-tdd": registry.load_skills()["python-tdd"]}
     assert registry.skills_in_category("security") == {}
     assert registry.skills_in_category("nonesuch") == {}
+
+
+# --- SPEC item 9.3.2: the worked example may not show what its rules forbid
+
+def skill_item(text: str, marker: str) -> str:
+    """The text of the list item that starts at `**<marker>**`."""
+    start = text.index(f"**{marker}**")
+    end = text.find("\n- **", start)
+    return text[start:end if end != -1 else len(text)]
+
+
+def example_problems(text: str) -> list[str]:
+    """What is wrong with worked example 6.1 against rule 1.1.1 (SPEC item 9.3.2)."""
+    rule = skill_item(text, "1.1.1")
+    example = skill_item(text, "6.1")
+    problems = [f"{name} is not a valid red in 1.1.1"
+                for name in re.findall(RED_EXCEPTIONS, example)
+                if name not in re.findall(RED_EXCEPTIONS, rule)]
+    if "1.1.1" not in example:
+        problems.append("item 6.1 does not cite 1.1.1")
+    return problems
+
+
+def test_worked_example_agrees_with_the_red_rule():
+    text = BUNDLED_TDD.read_text(encoding="utf-8")
+    assert re.findall(RED_EXCEPTIONS, skill_item(text, "6.1"))  # the check sees names
+    assert example_problems(text) == []
+
+
+@pytest.mark.parametrize("old, new, problem", [
+    ("`ModuleNotFoundError` for `bank`", "`KeyError` for `bank`",
+     "KeyError is not a valid red in 1.1.1"),
+    ("valid reds under rule 1.1.1", "valid reds under the red rule",
+     "item 6.1 does not cite 1.1.1"),
+])
+def test_example_check_fails_on_drift(old, new, problem):
+    text = BUNDLED_TDD.read_text(encoding="utf-8")
+    assert old in text
+    assert problem in example_problems(text.replace(old, new, 1))

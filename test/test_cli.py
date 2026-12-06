@@ -156,6 +156,39 @@ def test_show_unknown_skill_suggests(config, capsys):
     assert "python-tdd" in err
 
 
+def test_show_prints_the_installed_state(config, capsys):
+    code, out, _ = run(capsys, "show", "memory")
+    assert code == 0 and "installed: no\n" in out  # SPEC item 3.6.1
+    run(capsys, "install", "memory", "-f", "--no-deps", "--harness", "vibe")
+    code, out, _ = run(capsys, "show", "memory")
+    assert "installed: no" not in out
+    line = next(row for row in out.splitlines() if row.startswith("installed:"))
+    assert line.endswith("(vibe, global)") and "update available" not in line
+    assert out.index("installed:") > out.index("memory  ")
+    assert out.index("installed:") < out.index("install: phronesis")
+
+
+def test_show_flags_an_older_install(config, capsys):
+    run(capsys, "install", "memory", "-f", "--no-deps", "--harness", "vibe")
+    path = state.state_path()
+    entries = state.load(path)
+    entries[0]["version"] = "0.0.1"
+    state.save(entries, path)
+    _, out, _ = run(capsys, "show", "memory")
+    assert "installed: 0.0.1 (vibe, global) - update available" in out
+
+
+def test_show_matches_an_entry_without_id_by_name(config, capsys):
+    run(capsys, "install", "memory", "-f", "--no-deps", "--harness", "vibe")
+    path = state.state_path()
+    entries = state.load(path)
+    entries.append({**entries[0], "id": "acme.memory", "harness": "claude-code"})
+    del entries[0]["id"]
+    state.save(entries, path)
+    _, out, _ = run(capsys, "show", "memory")
+    assert out.count("installed: ") == 1 and "(vibe, global)" in out  # id acme.memory is another skill
+
+
 # --- install (SPEC section 6)
 
 

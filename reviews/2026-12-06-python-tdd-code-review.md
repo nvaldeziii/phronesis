@@ -350,7 +350,8 @@ The owner decided every finding; the fixes landed in the 0.23.0 tree
   invalid reds (a typo, a wrong import path to something that
   exists, a broken fixture, any unrelated error). Item 6.1 cites
   rule 1.1.1. This is the first of the two fixes offered in 3.1.1.
-  python-tdd 2.1.0.
+  python-tdd 2.1.0. A test now keeps the two from drifting apart
+  again (SPEC item 9.3.2).
 - **6.2** Finding 3.2.1 (no CHANGELOG entry, no version-row gate):
   done.
   - **6.2.1** CHANGELOG 0.23.0 now records python-tdd 2.0.0 (commit

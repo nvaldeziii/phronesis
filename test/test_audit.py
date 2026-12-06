@@ -222,6 +222,35 @@ def test_outdated_reports_a_newer_origin(config, capsys, tmp_path):
     assert rows[0]["status"] == "outdated" and rows[0]["latest"] == "2.0.0"
 
 
+def test_outdated_with_a_word_shows_only_that_skill(config, capsys, tmp_path):
+    local_feed(tmp_path, "acme", "tool")
+    local_feed(tmp_path, "acme2", "other")
+    run(capsys, "install", "acme.tool", "-f")
+    run(capsys, "install", "acme2.other", "-f", "--harness", "claude-code")
+    run(capsys, "install", "acme.tool", "-f", "--harness", "claude-code")
+    for word in ("tool", "acme.tool"):  # a name or an id (SPEC item 15.9.1.2)
+        code, out, _ = run(capsys, "outdated", word)
+        assert code == 0
+        assert len(out.splitlines()) == 2 and "other" not in out
+        assert "(vibe, global)" in out and "(claude-code, global)" in out
+
+
+def test_outdated_unknown_word_exits_two_and_fetches_nothing(config, capsys, tmp_path, monkeypatch):
+    local_feed(tmp_path, "acme", "tool")
+    run(capsys, "install", "acme.tool", "-f")
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("fetched")
+    monkeypatch.setattr(cli.sources, "fetch", boom)
+    code, out, err = run(capsys, "outdated", "tol")
+    assert code == 2 and out == "" and "did you mean: tool" in err
+
+
+def test_outdated_with_nothing_installed(config, capsys):
+    code, out, _ = run(capsys, "outdated")
+    assert code == 0 and out == "nothing installed\n"
+
+
 # --- 2.4 ids: a name cannot hold two ids in one scope
 
 

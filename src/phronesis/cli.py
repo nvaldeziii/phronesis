@@ -81,7 +81,7 @@ USAGE_VERBS = (
     ("update", "update every installed skill, or one"),
     ("list", "list every installation, tracked or untracked"),
     ("verify", "check installed files against the recorded hashes"),
-    ("outdated", "compare installed versions with the origins"),
+    ("outdated", "compare installed versions with the origins, for every skill or one"),
     ("export", "write the installed set as a lock file"),
     ("import", "install the set a lock file records"),
     ("source", "manage source feeds: add, list, update, remove, edit"),
@@ -100,7 +100,7 @@ SOURCES_SHAPE = ('{"sources": [{"name": "...", '
 FALLBACK_EDITOR = "notepad" if os.name == "nt" else "vi"  # vi is absent on Windows (audit 4.3.3)
 
 
-MIGRATING_VERBS = ("list", "update", "uninstall", "verify", "outdated",
+MIGRATING_VERBS = ("show", "list", "update", "uninstall", "verify", "outdated",
                    "export", "install", "import")  # verbs that read installed.json (14.12.2)
 
 
@@ -212,8 +212,10 @@ def build_parser() -> PhronesisParser:
                      help="list every installation, tracked or untracked")
     verbs.add_parser("verify", parents=[as_json],
                      help="check installed files against the recorded hashes")
-    verbs.add_parser("outdated", parents=[offline, as_json],
-                     help="compare installed versions with the origins")
+    outdated = verbs.add_parser("outdated", parents=[offline, as_json],
+                                help="compare installed versions with the origins")
+    outdated.add_argument("skill", metavar="<skill>", nargs="?", default=None,
+                          help="only this skill, by name or id (default: all)")
     export = verbs.add_parser("export", help="write the installed set as a lock file")
     export.add_argument("file", metavar="<file>",
                         help="the lock file to write, or - for stdout")
@@ -948,9 +950,24 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
     return 0
 
 
-def outdated_skills(offline: bool, as_json: bool) -> int:
-    """Each installation against its origin, without installing (audit 4.4.2)."""
+def outdated_skills(offline: bool, as_json: bool, word: str | None = None) -> int:
+    """Each installation against its origin, without installing (audit 4.4.2).
+
+    A word (name or id) limits the rows to that skill; one that matches
+    no installation exits 2 before anything is fetched (SPEC item 15.9.1.2).
+    """
     entries = state.load(state.state_path())
+    if word is not None:
+        tracked = [entry for entry in entries
+                   if word in (entry["name"], entry.get("id"))]
+        if not tracked:
+            names = sorted({entry["name"] for entry in entries}
+                           | {entry["id"] for entry in entries if entry.get("id")})
+            matches = _close_matches(word, names)
+            hint = (f"; did you mean: {', '.join(matches)}"
+                    if matches else "")
+            raise UsageError(f"no tracked installation named {word!r}{hint}")
+        entries = tracked
     if not entries:
         print("nothing installed")
         return 0
@@ -1098,6 +1115,18 @@ def also_installs(entry: sources.Entry, feeds: list[sources.Feed]) -> list[str]:
     own = sources.cached_dependencies(entry)
     return [skill_id for skill_id in dependencies.closure(own or (), lookup)
             if skill_id != entry.id]
+
+
+def installed_lines(entry: sources.Entry) -> list[str]:
+    """The `installed:` lines of `show` (SPEC item 3.6.1)."""
+    lines = []
+    for row in state.load(state.state_path()):
+        if row["id"] != entry.id if "id" in row else row["name"] != entry.name:
+            continue
+        update = " - update available" if entry.version not in ("-", row["version"]) else ""
+        lines.append(f"installed: {row['version']} ({row['harness']}, "
+                     f"{row['scope']}){update}")
+    return lines or ["installed: no"]
 
 
 def show_skills(skills) -> None:
@@ -1425,6 +1454,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
         entry = resolve_entry(parsed.skill, feeds)
         show_skills(with_cached_dependencies([entry]))
         print()
+        print("\n".join(installed_lines(entry)))  # SPEC item 3.6.1
         added = also_installs(entry, feeds)
         if added:  # SPEC item 3.6
             print(f"also installs: {', '.join(added)} (skip with --no-deps)")
@@ -1464,7 +1494,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb == "verify":
         return verify_installed(as_json)
     if verb == "outdated":
-        return outdated_skills(offline, as_json)
+        return outdated_skills(offline, as_json, parsed.skill)
     if verb == "export":
         return export_lock(parsed.file)
     if verb == "import":

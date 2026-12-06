@@ -57,7 +57,7 @@ phronesis source update       re-read every source from its origin
 phronesis source remove <name> unregister a source (installed skills stay)
 phronesis source edit         edit the sources file in your editor
 phronesis verify              check installed files against the state
-phronesis outdated            compare installed versions with the origins
+phronesis outdated [skill]    compare installed versions with the origins
 phronesis export <file>       write the installed set as a lock file
 phronesis import <file>       install the set a lock file records
 phronesis --init              register tab completion (section 13)
@@ -203,6 +203,10 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
   a pattern, every bundled skill matches (same as `catalog`).
   An invalid regex exits 2 with the compile error in the message.
   No match prints `no match` and exits 0.
+  - **3.4.1** Search never reads a skill's `SKILL.md` body: matching
+    only the catalog fields keeps it fast (no fetch) and precise. A
+    skill is found by what its description says, so a technique it
+    teaches belongs in the description (owner decision, 2026-12-06).
 - **3.5** In `install` and `show`, a word that names no bundled
   skill exits 2 with close matches on stderr (up to 3 candidates,
   similarity at least 0.6); the same holds for a word that names
@@ -216,6 +220,16 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
   in SPEC item 16.5.3 order. It is computed from what is known without
   the network (SPEC item 3.3.7), and `--no-deps` is mentioned after
   it: `(skip with --no-deps)`.
+  - **3.6.1** Installed state: after the table and before the
+    `also installs:` line, `show` prints one line per state entry
+    (section 8) whose `id` equals the shown skill's id - or, for an
+    entry without an `id`, whose `name` equals its name:
+    `installed: <version> (<harness>, <scope>)`, in state file order.
+    When the installed version differs from the version in the table,
+    a space and `- update available` follow (only when the table
+    knows a version, not `-`). With no such entry the line is
+    `installed: no`. Untracked installs are not scanned; `list`
+    shows those (SPEC item 6.16).
 - **3.7** `-h` / `--help` prints the argparse rendering of the
   parser; `--version` prints the installed distribution version;
   when the metadata is missing, the version falls back to the
@@ -668,6 +682,12 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
     bundled skill (`<name>  builtin.<name>  <version>`). Message
     examples use a made-up skill such as `parser`, so they cannot go
     stale.
+  - **9.3.2** A skill's worked example may not show what its own
+    rules forbid (reviews/2026-12-06 UX finding 3.1.1). For python-tdd
+    a test checks that every exception class named in example item
+    6.1 is one that rule 1.1.1 lists as a valid red, and that item
+    6.1 cites rule 1.1.1. The check reads the bundled `SKILL.md`, so a
+    reworded rule or example that drifts apart fails the gate.
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 90 percent in
   total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).
@@ -1213,6 +1233,24 @@ implemented and tested.
   are not counted as modified. Exit 1 when any install is `missing` or
   `modified`. `update` and `install` print local edits they would
   overwrite before the confirmation (audit items 3.1.3, 3.4).
+- **15.9.1** `phronesis outdated [skill] [--offline] [--json]`
+  fetches the live version of each tracked install from its recorded
+  source (refreshing from the origin, SPEC item 15.1) and prints one
+  line per install:
+  `<status> <name> <installed> -> <latest> (<harness>, <scope>)`,
+  the status left-aligned in 10 columns, `-` for an unknown latest.
+  - **15.9.1.1** Status is `current` (same version), `outdated`
+    (different version), `no source` (the skill is in no registered
+    feed), or `error: <message>` (the fetch failed).
+  - **15.9.1.2** The optional `skill` word limits the rows to the
+    installs of that skill, in every harness and scope. It is a name
+    or an id and resolves like the `update` word (SPEC items 3.5,
+    7.1): a word that names no tracked installation exits 2 with the
+    close matches, and nothing is fetched.
+  - **15.9.1.3** The exit code is 0 whatever the statuses. With
+    nothing installed it prints `nothing installed`. `--json` prints
+    the rows as an array of objects with `name`, `id`, `harness`,
+    `scope`, `installed`, `latest` (or null), and `status`.
 - **15.10** A name holds one id per harness and scope. `install`
   refuses a name that is already installed from a different id, and
   `update` resolves each installation by its recorded id, falling back
