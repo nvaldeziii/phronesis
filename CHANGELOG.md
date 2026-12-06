@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.23.0
+version: 0.24.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,34 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.24.0
+
+### Fixed
+
+- The update hold-back now covers the dependencies a run plans, not
+  only the entries named on the command line: a planned dependency
+  version that would break another installed skill's recorded
+  requirement is held back, and an entry whose own requirement a
+  hold-back leaves unsatisfied is held back with it, repeatedly until
+  the plan is stable (SPEC items 16.8.2.1, 16.8.2.2; found in the
+  2026-12-06 code review of the 0.23.0 dependency feature).
+
+### Added
+
+- After `install` or `update` writes, each recorded requirement the
+  run left unsatisfied prints `warning: <name> requires
+  <requirement>` to stderr; the exit code does not change (SPEC item
+  16.11). This covers a dependency that breaks another installed
+  skill's pin, and a `--no-deps` install or update that skips a needed
+  dependency.
+
+### Skills
+
+- `code-architect` 1.0.1: item 4.5 no longer reads as rejecting the
+  developer's own `implementation-spec.md` progress edits (checked
+  boxes and section 4 questions); they are the progress record, not
+  the work.
 
 ## 0.23.0
 

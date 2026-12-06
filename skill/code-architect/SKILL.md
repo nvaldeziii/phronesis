@@ -1,6 +1,6 @@
 ---
 name: code-architect
-version: 1.0.0
+version: 1.0.1
 description: Load for a feature request, a new project, or a review of
   developer work. Plans in specification.md and implementation-spec.md,
   reviews the code-developer's tasks, and makes the only commit.
@@ -111,6 +111,9 @@ Use when the developer reports done, for each checked task.
   wrong, what done looks like>`.
 - **4.4** Unchecked tasks are not reviewed.
 - **4.5** A change outside the files the task names is a rejection.
+  The developer's own `implementation-spec.md` edits do not count:
+  the checked boxes (item 2.2.3) and the section 4 questions
+  (item 2.2.4) are the progress record, not the work.
 
 ## 5. Commit
 

@@ -293,6 +293,50 @@ def unsatisfied(entries: list[dict], names: set[tuple[str, str, str]]) -> list[t
     return found
 
 
+def unmet(skill, version_of) -> str | None:
+    """The first requirement of the skill's version the planned versions do
+    not satisfy (SPEC item 16.8.2.2), None when every one holds.
+
+    `version_of` maps an id to the version the plan leaves in place,
+    None when the id would not be present; an id the map does not
+    carry is not the plan's to settle and is skipped.
+    """
+    for requirement in parsed_or_none(skill.dependencies):
+        if requirement.id not in version_of:
+            continue
+        have = version_of[requirement.id]
+        if have is None or not requirement.satisfied_by(have):
+            return str(requirement)
+    return None
+
+
+def now_unsatisfied(entries: list[dict], written: set[str],
+                    harness: str, scope: str) -> list[tuple[str, str]]:
+    """The (name, requirement) pairs a run just left unsatisfied (SPEC item 16.11).
+
+    A requirement counts when, in this harness and scope, the run wrote
+    its holder entry, or wrote the skill it names, and no entry there
+    satisfies it.
+    """
+    found = []
+    for entry in entries:
+        if (entry.get("harness"), entry.get("scope")) != (harness, scope):
+            continue
+        holder_written = entry.get("id") in written
+        for text in entry.get("dependencies") or ():
+            for requirement in parsed_or_none([text]):
+                if requirement.id not in written and not holder_written:
+                    continue
+                satisfied = any(
+                    other.get("id") == requirement.id
+                    and requirement.satisfied_by(str(other.get("version")))
+                    for other in entries
+                    if (other.get("harness"), other.get("scope")) == (harness, scope))
+                if not satisfied and (entry.get("name"), text) not in found:
+                    found.append((entry.get("name"), text))
+    return found
+
+
 def closure(texts, lookup) -> list[str]:
     """Every id an install would add, dependencies first (SPEC items 3.6, 16.5.3).
 

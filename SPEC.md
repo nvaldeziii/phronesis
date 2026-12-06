@@ -1381,6 +1381,15 @@ A skill may need other skills. It declares them in its own front matter
     `held back <name> <live> (<harness>, <scope>): <other> requires
     <requirement>`. The rest of the plan proceeds. When nothing else
     remains, the run prints `nothing to update` (SPEC item 7.9).
+    - **16.8.2.1** The hold-back covers the entries named on the
+      command line and the dependencies the run plans (SPEC item
+      16.8.1) alike: a planned dependency version is held back by the
+      same rule.
+    - **16.8.2.2** When a hold-back leaves a planned entry's own
+      requirement unsatisfied — the dependency it names is held back,
+      or would not be written at all — that entry is held back too,
+      with `held back <name> <live> (<harness>, <scope>): requires
+      <requirement>`. Hold-backs repeat until the plan is stable.
 - **16.9** Lock files. `import` installs the rows of the lock file
   only, and does not resolve dependencies, because the export already
   lists every installation (SPEC item 15.11). After the import, each
@@ -1390,3 +1399,9 @@ A skill may need other skills. It declares them in its own front matter
   bundled skill's `dependencies` do not parse, or name an id that is
   not in the builtin feed, or that the bundled version does not satisfy
   (SPEC item 9.3).
+- **16.11** After `install` or `update` writes, each recorded
+  requirement the run left unsatisfied prints to stderr `warning:
+  <name> requires <requirement>`; the exit code does not change. A
+  requirement counts when, in the harness and scope of a skill the
+  run wrote, its holder entry was written by the run (a `--no-deps`
+  install can do that), or it names a skill the run wrote.

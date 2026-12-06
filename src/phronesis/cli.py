@@ -520,6 +520,10 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
         else:
             print(f"installed {skill.name} {skill.version} "
                   f"({harness.name}, {scope}) -> {skill_md}")
+    written = {skill.id for _kind, _line, skill, _existing, _edits in actions}
+    for other, requirement in dependencies.now_unsatisfied(  # SPEC item 16.11
+            state.load(path), written, harness.name, scope):
+        print(f"warning: {other} requires {requirement}", file=sys.stderr)
     return 0
 
 
@@ -785,7 +789,7 @@ class PlanRow:
 def _plan_dependencies(rows: list[PlanRow], all_entries: list[dict],
                        feeds: list[sources.Feed], offline: bool,
                        notes: list[str]) -> tuple[list[PlanRow], list[dependencies.Graph]]:
-    """Add the dependencies of each group's new versions, before their dependents (SPEC item 16.8.1)."""
+    """Add the dependencies of each group's new versions, before their dependents (SPEC items 16.8.1, 16.8.2)."""
     groups: dict[tuple[str, str], list[PlanRow]] = {}
     for row in rows:
         groups.setdefault((row.entry["harness"], row.entry["scope"]), []).append(row)
@@ -797,29 +801,68 @@ def _plan_dependencies(rows: list[PlanRow], all_entries: list[dict],
         graphs.append(graph)
         by_id = {row.skill.id: row for row in group}
         root = group[0].root
+        live = {row.entry["name"]: row.skill.dependencies for row in group}
+        drafts: dict[str, PlanRow | None] = {}  # None: stays as installed
+        version_of: dict[str, str | None] = {}  # the id's version after the plan
         for skill in graph.order:
             suffix = required_suffix(graph, skill)
             names = graph.required_by(skill.id)
             if skill.id in by_id:
                 by_id[skill.id].required_by = names
-                planned.append(by_id[skill.id])
+                drafts[skill.id] = by_id[skill.id]
+                version_of[skill.id] = skill.version
                 continue
             skill_md = root / skill.name / "SKILL.md"
             existing = installed_version(skill_md) if skill_md.is_file() else None
             decision = dependencies.decide(skill, graph.required[skill.id],
                                            existing, harness_name, scope)
-            if decision.kind == "kept":
-                notes.append(decision.message)
-            elif decision.kind == "uptodate":
-                notes.append(f"{skill.name} {existing} is already up to date "
-                             f"({harness_name}, {scope}){suffix}")
-            else:
-                recorded = _find_recorded(all_entries, skill.name, harness_name, scope)
-                entry = dict(recorded) if recorded else {
-                    "name": skill.name, "harness": harness_name, "scope": scope}
-                entry["path"] = str(skill_md)
-                entry["version"] = existing
-                planned.append(PlanRow(decision.kind, entry, skill, root, names))
+            if decision.kind in ("kept", "uptodate"):  # SPEC items 16.4.2, 16.4.4
+                if decision.kind == "kept":
+                    notes.append(decision.message)
+                else:
+                    notes.append(f"{skill.name} {existing} is already up to date "
+                                 f"({harness_name}, {scope}){suffix}")
+                drafts[skill.id] = None
+                version_of[skill.id] = existing
+                continue
+            recorded = _find_recorded(all_entries, skill.name, harness_name, scope)
+            entry = dict(recorded) if recorded else {
+                "name": skill.name, "harness": harness_name, "scope": scope}
+            entry["path"] = str(skill_md)
+            entry["version"] = existing
+            drafts[skill.id] = PlanRow(decision.kind, entry, skill, root, names)
+            version_of[skill.id] = skill.version
+            live[skill.name] = skill.dependencies
+        # SPEC item 16.8.2: hold back a version that would break another
+        # installed skill's recorded requirement, and whatever a hold-back
+        # leaves unsatisfied, until the plan is stable.
+        changed = True
+        while changed:
+            changed = False
+            for skill_id, row in drafts.items():
+                if row is None:
+                    continue
+                hit = dependencies.breaking(
+                    skill_id, row.skill.version, row.skill.name,
+                    all_entries, harness_name, scope, live)
+                if hit is not None:
+                    notes.append(f"held back {row.skill.name} {row.skill.version} "
+                                 f"({harness_name}, {scope}): "
+                                 f"{hit[0]} requires {hit[1]}")
+                else:
+                    broken = dependencies.unmet(row.skill, version_of)
+                    if broken is None:
+                        continue
+                    notes.append(f"held back {row.skill.name} {row.skill.version} "
+                                 f"({harness_name}, {scope}): requires {broken}")
+                live.pop(row.skill.name, None)  # the installed version's requirements apply
+                drafts[skill_id] = None
+                version_of[skill_id] = row.entry.get("version")
+                changed = True
+        for skill in graph.order:
+            row = drafts.get(skill.id)
+            if row is not None:
+                planned.append(row)
     return planned, graphs
 
 
@@ -927,6 +970,7 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
         if not confirm("update", len(rows), force or assume_yes, ask):
             print("aborted")
             return 0
+        written: dict[tuple[str, str], set[str]] = {}
         for row in rows:
             entry, skill = row.entry, row.skill
             target = harnesses.HARNESS_REGISTRY.get(entry["harness"])
@@ -935,12 +979,18 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
             state.record_one(skill, entry["harness"], entry["scope"], skill_md,
                              files=state.tree_files(skill_md.parent),
                              commit=skill.commit, path=path)
+            written.setdefault((entry["harness"], entry["scope"]),
+                               set()).add(skill.id)
             if row.kind == "install":
                 print(f"installed {skill.name} {skill.version} "
                       f"({entry['harness']}, {entry['scope']}) -> {skill_md}")
             else:
                 print(f"updated {skill.name} {entry['version']} -> {skill.version} "
                       f"({entry['harness']}, {entry['scope']})")
+        for (harness_name, scope), ids in written.items():
+            for other, requirement in dependencies.now_unsatisfied(  # SPEC item 16.11
+                    state.load(path), ids, harness_name, scope):
+                print(f"warning: {other} requires {requirement}", file=sys.stderr)
     finally:
         for graph in graphs:
             graph.cleanup()

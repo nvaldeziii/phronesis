@@ -392,6 +392,81 @@ def test_update_holds_back_an_entry_that_breaks_a_requirement(world, capsys):
     assert "updated base 1.0.0 -> 2.0.0" in out
 
 
+def test_update_holds_back_a_planned_dependency_that_breaks_a_requirement(world, capsys):
+    world.skill("base", "1.0.0")
+    world.skill("app", deps=["acme.base<2.0.0"])
+    world.skill("tool", "1.0.0")
+    run(capsys, "install", "acme.app", "-f", "--harness", "vibe")
+    run(capsys, "install", "acme.tool", "-f", "--harness", "vibe")
+    world.skill("base", "2.0.0")
+    world.skill("tool", "2.0.0", deps=["acme.base"])
+    code, out, _err = run(capsys, "update", "tool", "-f")
+    assert code == 0
+    assert ("held back base 2.0.0 (vibe, global): "
+            "app requires acme.base<2.0.0") in out
+    assert "updated tool 1.0.0 -> 2.0.0" in out
+    versions = {e["name"]: e["version"] for e in world.entries()}
+    assert versions["base"] == "1.0.0" and versions["tool"] == "2.0.0"
+
+
+def test_update_holds_back_the_dependent_when_the_dependency_is_held_back(world, capsys):
+    world.skill("base", "1.0.0")
+    world.skill("app", deps=["acme.base<2.0.0"])
+    world.skill("tool", "1.0.0")
+    run(capsys, "install", "acme.app", "-f", "--harness", "vibe")
+    run(capsys, "install", "acme.tool", "-f", "--harness", "vibe")
+    world.skill("base", "2.0.0")
+    world.skill("tool", "2.0.0", deps=["acme.base>=2.0.0"])
+    code, out, _err = run(capsys, "update", "tool", "-f")
+    assert code == 0 and "nothing to update" in out
+    assert ("held back base 2.0.0 (vibe, global): "
+            "app requires acme.base<2.0.0") in out
+    assert ("held back tool 2.0.0 (vibe, global): "
+            "requires acme.base>=2.0.0") in out
+    versions = {e["name"]: e["version"] for e in world.entries()}
+    assert versions["base"] == "1.0.0" and versions["tool"] == "1.0.0"
+
+
+# --- warnings after a write (SPEC item 16.11)
+
+
+def test_install_warns_when_a_written_dependency_breaks_a_requirement(world, capsys):
+    world.skill("base", "1.0.0")
+    world.skill("app", deps=["acme.base<2.0.0"])
+    run(capsys, "install", "acme.app", "-f", "--harness", "vibe")
+    world.skill("base", "2.0.0")
+    world.skill("tool", deps=["acme.base"])
+    code, _out, err = run(capsys, "install", "acme.tool", "-f", "--harness", "vibe")
+    assert code == 0
+    assert "warning: app requires acme.base<2.0.0" in err
+    versions = {e["name"]: e["version"] for e in world.entries()}
+    assert versions["base"] == "2.0.0" and versions["tool"] == "1.0.0"
+
+
+def test_no_deps_install_warns_when_the_requirement_is_unmet(world, capsys):
+    world.skill("base", "1.0.0")
+    run(capsys, "install", "acme.base", "-f", "--harness", "vibe")
+    world.skill("tool", deps=["acme.base>=2.0.0"])
+    code, _out, err = run(capsys, "install", "acme.tool", "-f", "--no-deps",
+                          "--harness", "vibe")
+    assert code == 0
+    assert "warning: tool requires acme.base>=2.0.0" in err
+    assert {e["name"]: e["version"] for e in world.entries()} == {
+        "base": "1.0.0", "tool": "1.0.0"}
+
+
+def test_no_deps_update_warns_when_the_requirement_is_unmet(world, capsys):
+    world.skill("base", "1.0.0")
+    world.skill("tool", "1.0.0")
+    run(capsys, "install", "acme.tool", "-f", "--harness", "vibe")
+    world.skill("tool", "2.0.0", deps=["acme.base>=2.0.0"])
+    code, _out, err = run(capsys, "update", "tool", "-f", "--no-deps")
+    assert code == 0
+    assert "warning: tool requires acme.base>=2.0.0" in err
+    assert [e["version"] for e in world.entries()
+            if e["name"] == "tool"] == ["2.0.0"]
+
+
 def test_update_refuses_an_unsatisfiable_new_dependency(world, capsys):
     world.skill("top", "1.0.0")
     run(capsys, "install", "top", "-f", "--harness", "vibe")
