@@ -29,6 +29,7 @@ else:  # pragma: no cover - only hit without argcomplete
 
 from phronesis import (
     completions,
+    dependencies,
     harnesses,
     registry,
     self_update,
@@ -174,6 +175,9 @@ def build_parser() -> PhronesisParser:
                          help="run the plan without the confirmation")
     install.add_argument("-y", "--yes", action="store_true",
                          help="confirm, but fail on any protected-file conflict")
+    install.add_argument("--no-deps", action="store_true",
+                         help="do not plan the skill's dependencies "
+                              "(SPEC item 16.6)")
     install.add_argument("--project", action="store_true",
                          help="install in the project only")
     install.add_argument("--source", metavar="<source>", default=None,
@@ -201,6 +205,9 @@ def build_parser() -> PhronesisParser:
                         help="run the plan without the confirmation")
     update.add_argument("-y", "--yes", action="store_true",
                         help="confirm, but fail on any protected-file conflict")
+    update.add_argument("--no-deps", action="store_true",
+                        help="do not plan or check dependencies "
+                             "(SPEC item 16.6)")
     verbs.add_parser("list", parents=[offline, as_json],
                      help="list every installation, tracked or untracked")
     verbs.add_parser("verify", parents=[as_json],
@@ -407,11 +414,34 @@ def _find_recorded(entries: list[dict], name: str, harness: str, scope: str) -> 
                  == (name, harness, scope)), None)
 
 
+def plan_graph(roots, feeds, no_deps: bool, offline: bool = False,
+                refresh: bool = False) -> dependencies.Graph:
+    """The roots and their dependencies in draft order (SPEC section 16).
+
+    `--no-deps` plans the roots only (SPEC item 16.6). The caller calls
+    `cleanup()` on the graph once the copies are written.
+    """
+    if no_deps:
+        return dependencies.Graph(order=list(roots))
+    return dependencies.build(
+        roots, lambda skill_id: sources.resolve(feeds, skill_id),
+        lambda entry: sources.fetch(entry, feeds, refresh=refresh,
+                                    offline=offline))
+
+
+def required_suffix(graph, skill) -> str:
+    """` (required by <name>[, <name>...])` for a dependency line (SPEC item 16.5.5)."""
+    names = graph.required_by(skill.id) if graph is not None else []
+    return f" (required by {', '.join(names)})" if names else ""
+
+
 def install_skills(skills, harness: harnesses.Harness, scope: str,
-                   force: bool, ask=None, assume_yes: bool = False) -> int:
+                   force: bool, ask=None, assume_yes: bool = False,
+                   graph: dependencies.Graph | None = None) -> int:
     """Draft, confirm, then install or update the skills (SPEC section 6).
 
-    `skills` is the single selected skill wrapped in a list. A name
+    `skills` is the plan in draft order: the dependencies, then the
+    selected skill (SPEC item 16.5.3); `graph` says who requires what. A name
     already installed from a different id is refused (audit 2.4.3);
     local edits that an update would overwrite are shown in the draft
     (audit 3.4).
@@ -425,7 +455,7 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
     path = state.state_path()
     recorded_entries = state.load(path)
     rows = []  # (kind, line, skill, existing, edits)
-    for skill in sorted(skills, key=lambda item: item.name):
+    for skill in skills:
         skill_md = root / skill.name / "SKILL.md"
         where = f"({harness.name}, {scope}) -> {skill_md}"
         name = colorize(skill.name, NAME_COLOR)
@@ -436,20 +466,27 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
                              f"{recorded['id']!r} for {harness.name} in "
                              f"{scope} scope; uninstall it first, the name "
                              "cannot hold two ids (audit item 2.4.3)")
-        if not skill_md.is_file():
-            rows.append(("install", f"would install {name} {version} {where}",
+        suffix = required_suffix(graph, skill)
+        existing = installed_version(skill_md) if skill_md.is_file() else None
+        if graph is not None and graph.required.get(skill.id):
+            decision = dependencies.decide(skill, graph.required[skill.id],
+                                           existing, harness.name, scope)
+            if decision.kind == "kept":  # SPEC item 16.4.4
+                rows.append(("kept", decision.message, skill, existing, []))
+                continue
+        if existing is None:
+            rows.append(("install", f"would install {name} {version} {where}{suffix}",
                          skill, None, []))
             continue
-        existing = installed_version(skill_md)
         if existing == skill.version:  # SPEC items 6.2, 6.13
             rows.append(("uptodate",
                          (f"{name} {version} is already up to date "
-                          f"({harness.name}, {scope})"), skill, existing, []))
+                          f"({harness.name}, {scope}){suffix}"), skill, existing, []))
             continue
         installed_colored = colorize(existing, CATEGORY_COLOR)
         rows.append(("update",
                      (f"would update {name} {installed_colored} -> "
-                      f"{version} {where}"), skill, existing,
+                      f"{version} {where}{suffix}"), skill, existing,
                      local_edits(skill_md.parent, recorded)))
     for _kind, line, _skill, _existing, edits in rows:
         print(line)
@@ -462,7 +499,7 @@ def install_skills(skills, harness: harnesses.Harness, scope: str,
             state.record_one(skill, harness.name, scope, skill_md,
                              files=state.tree_files(skill_md.parent),
                              commit=skill.commit, path=path)
-    actions = [row for row in rows if row[0] != "uptodate"]
+    actions = [row for row in rows if row[0] not in ("uptodate", "kept")]
     if not actions:  # SPEC item 6.13
         print("nothing to install")
         return 0
@@ -546,6 +583,10 @@ def uninstall_skill(name: str, harness: harnesses.Harness, scope: str,
         entries = state.load(path)
         recorded = _find_recorded(entries, name, harness.name, scope)
         protected = tuple(recorded.get("protected") or ()) if recorded else ()
+        removed_id = (recorded or {}).get("id") or f"builtin.{name}"
+        for other, requirement in dependencies.dependents(  # SPEC item 16.7
+                removed_id, name, entries, harness.name, scope):
+            print(f"warning: {other} requires {requirement}", file=sys.stderr)
         kept = _protected_paths(target, target, protected)  # SPEC item 6.9
         if kept and prompt_skip_or_overwrite(
                 f"{name}: uninstalling would wipe the protected {kept[0]}"
@@ -728,13 +769,69 @@ def resolve_tracked(feeds: list[sources.Feed], entry: dict) -> sources.Entry | N
     return sources.resolve(feeds, row["name"], source=origin)
 
 
+@dataclasses.dataclass
+class PlanRow:
+    """One line of an update draft: an entry to update, reinstall, or add (SPEC item 7.1)."""
+
+    kind: str  # update, reinstall, or install (a new dependency)
+    entry: dict
+    skill: registry.Skill
+    root: pathlib.Path
+    required_by: list[str] = dataclasses.field(default_factory=list)
+
+
+def _plan_dependencies(rows: list[PlanRow], all_entries: list[dict],
+                       feeds: list[sources.Feed], offline: bool,
+                       notes: list[str]) -> tuple[list[PlanRow], list[dependencies.Graph]]:
+    """Add the dependencies of each group's new versions, before their dependents (SPEC item 16.8.1)."""
+    groups: dict[tuple[str, str], list[PlanRow]] = {}
+    for row in rows:
+        groups.setdefault((row.entry["harness"], row.entry["scope"]), []).append(row)
+    planned: list[PlanRow] = []
+    graphs: list[dependencies.Graph] = []
+    for (harness_name, scope), group in groups.items():
+        graph = plan_graph([row.skill for row in group], feeds, False, offline,
+                           refresh=not offline)
+        graphs.append(graph)
+        by_id = {row.skill.id: row for row in group}
+        root = group[0].root
+        for skill in graph.order:
+            suffix = required_suffix(graph, skill)
+            names = graph.required_by(skill.id)
+            if skill.id in by_id:
+                by_id[skill.id].required_by = names
+                planned.append(by_id[skill.id])
+                continue
+            skill_md = root / skill.name / "SKILL.md"
+            existing = installed_version(skill_md) if skill_md.is_file() else None
+            decision = dependencies.decide(skill, graph.required[skill.id],
+                                           existing, harness_name, scope)
+            if decision.kind == "kept":
+                notes.append(decision.message)
+            elif decision.kind == "uptodate":
+                notes.append(f"{skill.name} {existing} is already up to date "
+                             f"({harness_name}, {scope}){suffix}")
+            else:
+                recorded = _find_recorded(all_entries, skill.name, harness_name, scope)
+                entry = dict(recorded) if recorded else {
+                    "name": skill.name, "harness": harness_name, "scope": scope}
+                entry["path"] = str(skill_md)
+                entry["version"] = existing
+                planned.append(PlanRow(decision.kind, entry, skill, root, names))
+    return planned, graphs
+
+
 def update_all(force: bool, ask=None, name: str | None = None, *,
-               offline: bool = False, assume_yes: bool = False) -> int:
+               offline: bool = False, assume_yes: bool = False,
+               no_deps: bool = False) -> int:
     """Draft, confirm, then update installed skills (SPEC section 7).
 
     With a skill word the update covers only the entries named after
     it; a word with no tracked entry exits 2. Each updated skill is
     recorded as soon as it lands, so an interruption keeps the rest.
+    Unless `no_deps`, new or unsatisfied dependencies are planned first
+    and an entry that would break another skill's requirement is held
+    back (SPEC section 16).
     """
     if ask is None:
         ask = input
@@ -754,62 +851,97 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
         return 0
     feeds = sources.load_feeds(refresh=not offline, offline=offline)  # 14.5
     updates = []  # (state entry, fetched skill, root, temp dir or None)
-    for entry in entries:
-        resolved = resolve_tracked(feeds, entry)
-        if resolved is None:
-            print(f"phronesis: skill {entry['name']!r} is in no registered "
-                  f"source anymore; kept as is", file=sys.stderr)
-            continue
-        if entry.get("id") and resolved.id != entry["id"]:
-            print(f"phronesis: {entry['name']!r} moved from id "
-                  f"{entry['id']!r} to {resolved.id!r} in its source",
-                  file=sys.stderr)
-        try:
-            skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
-                                        offline=offline)
-        except sources.SourcesError as error:
-            print(f"phronesis: {error}", file=sys.stderr)
-            continue
-        # path is <skills root>/<name>/SKILL.md: the root is two levels up
-        root = pathlib.Path(entry["path"]).parent.parent
-        updates.append((entry, skill, root, temp))
-    up_to_date = [entry for entry, skill, _root, _temp in updates
-                  if entry["version"] == skill.version
-                  and pathlib.Path(entry["path"]).is_file()]  # 7.9
-    updates = [row for row in updates if row[0] not in up_to_date]
-    for entry in up_to_date:
-        print(f"{entry['name']} {entry['version']} is already up to date "
-              f"({entry['harness']}, {entry['scope']})")
-    if not updates:
-        print("nothing to update")
-        return 0
+    graphs: list[dependencies.Graph] = []
     try:
-        for entry, skill, _root, _temp in updates:
-            name_text = colorize(skill.name, NAME_COLOR)
-            old = colorize(entry["version"], CATEGORY_COLOR)
-            new = colorize(skill.version, VERSION_COLOR)
-            edits = local_edits(pathlib.Path(entry["path"]).parent, entry)
-            if pathlib.Path(entry["path"]).is_file():
-                print(f"would update {name_text} {old} -> {new} "
-                      f"({entry['harness']}, {entry['scope']})")
+        for entry in entries:
+            resolved = resolve_tracked(feeds, entry)
+            if resolved is None:
+                print(f"phronesis: skill {entry['name']!r} is in no registered "
+                      f"source anymore; kept as is", file=sys.stderr)
+                continue
+            if entry.get("id") and resolved.id != entry["id"]:
+                print(f"phronesis: {entry['name']!r} moved from id "
+                      f"{entry['id']!r} to {resolved.id!r} in its source",
+                      file=sys.stderr)
+            try:
+                skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
+                                            offline=offline)
+            except sources.SourcesError as error:
+                print(f"phronesis: {error}", file=sys.stderr)
+                continue
+            # path is <skills root>/<name>/SKILL.md: the root is two levels up
+            root = pathlib.Path(entry["path"]).parent.parent
+            updates.append((entry, skill, root, temp))
+        up_to_date = [entry for entry, skill, _root, _temp in updates
+                      if entry["version"] == skill.version
+                      and pathlib.Path(entry["path"]).is_file()]  # 7.9
+        updates = [row for row in updates if row[0] not in up_to_date]
+        rows = [PlanRow("update" if pathlib.Path(entry["path"]).is_file()
+                        else "reinstall", entry, skill, root)
+                for entry, skill, root, _temp in updates]
+        notes: list[str] = []
+        if not no_deps:
+            live = {row.entry["name"]: row.skill.dependencies for row in rows}
+            allowed = []
+            for row in rows:  # SPEC item 16.8.2
+                hit = dependencies.breaking(
+                    row.skill.id, row.skill.version, row.entry["name"],
+                    all_entries, row.entry["harness"], row.entry["scope"], live)
+                if hit is None:
+                    allowed.append(row)
+                else:
+                    notes.append(
+                        f"held back {row.skill.name} {row.skill.version} "
+                        f"({row.entry['harness']}, {row.entry['scope']}): "
+                        f"{hit[0]} requires {hit[1]}")
+            rows, graphs = _plan_dependencies(allowed, all_entries, feeds,
+                                              offline, notes)
+        for entry in up_to_date:
+            print(f"{entry['name']} {entry['version']} is already up to date "
+                  f"({entry['harness']}, {entry['scope']})")
+        for note in notes:
+            print(note)
+        if not rows:
+            print("nothing to update")
+            return 0
+        for row in rows:
+            name_text = colorize(row.skill.name, NAME_COLOR)
+            new = colorize(row.skill.version, VERSION_COLOR)
+            where = f"({row.entry['harness']}, {row.entry['scope']})"
+            suffix = (f" (required by {', '.join(row.required_by)})"
+                      if row.required_by else "")
+            if row.kind == "install":
+                print(f"would install {name_text} {new} {where} -> "
+                      f"{row.entry['path']}{suffix}")
+            elif row.kind == "update":
+                old = colorize(row.entry["version"], CATEGORY_COLOR)
+                edits = local_edits(pathlib.Path(row.entry["path"]).parent,
+                                    row.entry)
+                print(f"would update {name_text} {old} -> {new} {where}{suffix}")
                 if edits:
                     print(f"  local edits will be overwritten: {', '.join(edits)}")
             else:
-                print(f"would reinstall {name_text} {new} "
-                      f"({entry['harness']}, {entry['scope']})")
-        if not confirm("update", len(updates), force or assume_yes, ask):
+                print(f"would reinstall {name_text} {new} {where}{suffix}")
+        if not confirm("update", len(rows), force or assume_yes, ask):
             print("aborted")
             return 0
-        for entry, skill, root, _temp in updates:
+        for row in rows:
+            entry, skill = row.entry, row.skill
             target = harnesses.HARNESS_REGISTRY.get(entry["harness"])
-            skill_md = copy_skill(skill, root, force, ask, assume_yes,
+            skill_md = copy_skill(skill, row.root, force, ask, assume_yes,
                                   transform=target.transform if target else None)
             state.record_one(skill, entry["harness"], entry["scope"], skill_md,
                              files=state.tree_files(skill_md.parent),
                              commit=skill.commit, path=path)
-            print(f"updated {skill.name} {entry['version']} -> {skill.version} "
-                  f"({entry['harness']}, {entry['scope']})")
+            if row.kind == "install":
+                print(f"installed {skill.name} {skill.version} "
+                      f"({entry['harness']}, {entry['scope']}) -> {skill_md}")
+            else:
+                print(f"updated {skill.name} {entry['version']} -> {skill.version} "
+                      f"({entry['harness']}, {entry['scope']})")
     finally:
+        for graph in graphs:
+            graph.cleanup()
         for _entry, _skill, _root, temp in updates:
             if temp is not None:
                 temp.cleanup()
@@ -937,7 +1069,35 @@ def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
         finally:
             if temp is not None:
                 temp.cleanup()
+    imported = {(sources.migrated_row(raw).get("id"),
+                 raw.get("harness", harnesses.FALLBACK_HARNESS),
+                 raw.get("scope", "global")) for raw in data["skills"]}
+    recorded = state.load(state.state_path())
+    keys = {(e.get("name"), e.get("harness"), e.get("scope")) for e in recorded
+            if (e.get("id"), e.get("harness"), e.get("scope")) in imported}
+    for other, requirement in dependencies.unsatisfied(recorded, keys):  # SPEC item 16.9
+        print(f"warning: {other} requires {requirement}", file=sys.stderr)
     return status
+
+
+def with_cached_dependencies(entries) -> list[sources.Entry]:
+    """Entries with `dependencies` read from the disk cache, never the network (SPEC item 3.3.7)."""
+    return [entry if entry.dependencies is not None
+            else dataclasses.replace(entry, dependencies=sources.cached_dependencies(entry))
+            for entry in entries]
+
+
+def also_installs(entry: sources.Entry, feeds: list[sources.Feed]) -> list[str]:
+    """Every id an install of the entry would add, from what is known offline (SPEC item 3.6)."""
+    def lookup(skill_id: str):
+        found = sources.resolve(feeds, skill_id)
+        if found is None:
+            return None
+        return found.id, sources.cached_dependencies(found)
+
+    own = sources.cached_dependencies(entry)
+    return [skill_id for skill_id in dependencies.closure(own or (), lookup)
+            if skill_id != entry.id]
 
 
 def show_skills(skills) -> None:
@@ -955,7 +1115,8 @@ def search_skills(pattern: str | None, offline: bool = False,
         except re.error as error:
             raise UsageError(f"invalid regex {pattern!r}: {error}") from error
     matches = []
-    for entry in sorted(feed_entries(offline), key=lambda e: e.name):
+    for entry in sorted(with_cached_dependencies(feed_entries(offline)),
+                        key=lambda e: e.name):
         if matcher is None or matcher.search(
                 f"{entry.name} {entry.id} {entry.description} {entry.category}"):
             matches.append(entry)
@@ -973,7 +1134,9 @@ def entry_row(entry: sources.Entry) -> dict:
     """One catalog entry as a JSON-ready row."""
     return {"name": entry.name, "id": entry.id, "version": entry.version,
             "category": entry.category, "description": entry.description,
-            "source": entry.source}
+            "source": entry.source,
+            "dependencies": None if entry.dependencies is None
+            else list(entry.dependencies)}
 
 
 @dataclasses.dataclass
@@ -987,6 +1150,7 @@ class InstalledRow:
     source: str
     skill_dir: pathlib.Path
     harness: str = ""
+    dependencies: tuple[str, ...] | str | None = ()  # None: unknown, "?": unparseable (3.3.7)
     installs: list[tuple[str, str, pathlib.Path]] = dataclasses.field(
         default_factory=list)  # (harness, version, path), set by grouped_rows
 
@@ -1003,6 +1167,18 @@ def merged(values) -> str:
     return unique[0] if len(unique) == 1 else "mixed"
 
 
+def merged_dependencies(values):
+    """The shared dependencies of one skill's installs: an unknown wins, else the ordered union."""
+    values = list(values)
+    for unknown in (None, "?"):
+        if unknown in values:
+            return unknown
+    union: list[str] = []
+    for value in values:
+        union.extend(text for text in value if text not in union)
+    return tuple(union)
+
+
 def grouped_rows(rows: list[InstalledRow]) -> list[InstalledRow]:
     """One row per skill name; each install's harness and version go on its own line."""
     groups: dict[str, list[InstalledRow]] = {}
@@ -1017,6 +1193,7 @@ def grouped_rows(rows: list[InstalledRow]) -> list[InstalledRow]:
             category=merged(m.category for m in members),
             source=merged(m.source for m in members),
             skill_dir=members[0].skill_dir,
+            dependencies=merged_dependencies(m.dependencies for m in members),
             installs=[(m.harness or "-", m.version, m.skill_dir) for m in members]))
     return result
 
@@ -1045,7 +1222,16 @@ def tracked_row(entry: dict, feed_by_name: dict) -> InstalledRow:
                         category=category,
                         source=entry.get("source", "builtin")
                         if catalog_entry is not None else "unknown",
+                        dependencies=tuple(entry.get("dependencies") or ()),
                         skill_dir=skill_dir)
+
+
+def lenient_dependencies(data: dict) -> tuple[str, ...] | str:
+    """The dependencies of a leniently read front matter, or "?" (SPEC item 3.3.7)."""
+    try:
+        return dependencies.validate(data.get("dependencies"), str(data.get("name")))
+    except dependencies.InvalidDependency:
+        return "?"
 
 
 def untracked_rows() -> list[InstalledRow]:
@@ -1082,8 +1268,14 @@ def untracked_rows() -> list[InstalledRow]:
                                                      or "unknown"),
                                          category=str(data.get("category")
                                                       or "-"),
+                                         dependencies=lenient_dependencies(data),
                                          source="untracked", skill_dir=item))
     return rows
+
+
+def row_dependencies(row: InstalledRow) -> list[str] | None:
+    """The JSON `dependencies` of a list row: a list, or null when unknown (SPEC item 15.12)."""
+    return list(row.dependencies) if isinstance(row.dependencies, tuple) else None
 
 
 def list_installed(offline: bool = False, as_json: bool = False) -> int:
@@ -1098,6 +1290,7 @@ def list_installed(offline: bool = False, as_json: bool = False) -> int:
     if as_json:
         print(json.dumps([{"name": row.name, "id": row.id, "version": row.version,
                            "category": row.category, "source": row.source,
+                           "dependencies": row_dependencies(row),
                            "path": str(row.skill_dir)} for row in rows], indent=2))
         return 0
     if not rows:
@@ -1219,7 +1412,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
     offline = bool(getattr(parsed, "offline", False))
     as_json = bool(getattr(parsed, "json", False))
     if verb == "catalog":  # SPEC item 3.1.1
-        entries = feed_entries(offline)
+        entries = with_cached_dependencies(feed_entries(offline))
         if as_json:
             print(json.dumps([entry_row(entry) for entry in entries], indent=2))
         else:
@@ -1228,9 +1421,13 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb == "search":
         return search_skills(parsed.pattern, offline, as_json)
     if verb == "show":
-        entry = resolve_entry(parsed.skill, sources.load_feeds(offline=offline))
-        show_skills([entry])
+        feeds = sources.load_feeds(offline=offline)
+        entry = resolve_entry(parsed.skill, feeds)
+        show_skills(with_cached_dependencies([entry]))
         print()
+        added = also_installs(entry, feeds)
+        if added:  # SPEC item 3.6
+            print(f"also installs: {', '.join(added)} (skip with --no-deps)")
         print(f"install: phronesis install {entry.id}")
         return 0
     if verb == "install":
@@ -1240,14 +1437,19 @@ def dispatch(parsed: argparse.Namespace) -> int:
             else harnesses.default_targets()
         scope = "project" if parsed.project else "global"
         skill, temp = sources.fetch(entry, feeds, offline=offline)
+        graph = None
         try:
+            graph = plan_graph([skill], feeds, parsed.no_deps, offline)
             status = 0
             for harness in targets:
-                status = max(status, install_skills([skill], harness, scope,
+                status = max(status, install_skills(graph.order, harness, scope,
                                                     parsed.force,
-                                                    assume_yes=parsed.yes))
+                                                    assume_yes=parsed.yes,
+                                                    graph=graph))
             return status
         finally:
+            if graph is not None:
+                graph.cleanup()
             if temp is not None:
                 temp.cleanup()
     if verb == "uninstall":
@@ -1256,7 +1458,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return uninstall_skill(parsed.skill, harness, scope)
     if verb == "update":
         return update_all(parsed.force, name=parsed.skill, offline=offline,
-                          assume_yes=parsed.yes)
+                          assume_yes=parsed.yes, no_deps=parsed.no_deps)
     if verb == "list":
         return list_installed(offline, as_json)
     if verb == "verify":
@@ -1297,6 +1499,6 @@ def main(argv: list[str] | None = None) -> int:
         parsed = parser.parse_args(sys.argv[1:] if argv is None else argv)
         return dispatch(parsed)
     except (UsageError, state.StateError, harnesses.HarnessError,
-            sources.SourcesError) as error:
+            sources.SourcesError, dependencies.DependencyError) as error:
         print(f"phronesis: {error}", file=sys.stderr)
         return 2

@@ -3,10 +3,11 @@ name: specification-writer
 description: Load when writing or updating project specifications (SPEC.md).
   Expert in creating structured and maintainable specification documents.
 type: skill
-version: 1.1.0
+version: 1.2.0
 category: documentation
+dependencies: ["builtin.sectionize-markdown>=1.0.0"]
 created: 2026-11-03
-updated: 2026-11-19
+updated: 2026-12-06
 ---
 
 # Specification Writer

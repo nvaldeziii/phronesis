@@ -206,6 +206,7 @@ def record(entries: list[dict], skill, harness: str, scope: str,
         "path": str(target),
         "source": skill.source,  # the feed the skill came from (SPEC 14.5)
         "protected": list(skill.protected),  # SPEC items 8.2, 6.9
+        "dependencies": list(getattr(skill, "dependencies", ())),  # SPEC item 8.2
         "installed": datetime.date.today().isoformat(),
     }
     if files is not None:

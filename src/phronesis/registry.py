@@ -12,7 +12,7 @@ import re
 
 import yaml
 
-from phronesis import REPO_ROOT
+from phronesis import REPO_ROOT, dependencies
 
 FRONTMATTER_KEYS = ("name", "version", "description", "category")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
@@ -21,6 +21,10 @@ CATEGORY = re.compile(r"^[a-z][a-z0-9-]*$")
 
 class RegistryError(Exception):
     """A bundled skill violates the front matter contract (SPEC item 4.3)."""
+
+
+class DependencyFrontmatterError(RegistryError):
+    """The `dependencies` key breaks SPEC item 16.2; the message is complete."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,6 +40,7 @@ class Skill:
     group: str = "builtin"
     protected: tuple[str, ...] = ()  # feed-tagged patterns (SPEC item 6.8)
     commit: str | None = None  # the git commit a git install resolved to (audit 3.1)
+    dependencies: tuple[str, ...] = ()  # requirement strings (SPEC items 4.9, 16.1)
 
     @property
     def skill_md(self) -> pathlib.Path:
@@ -75,6 +80,11 @@ def parse_frontmatter(text: str, origin: str = "skill") -> dict:
         raise RegistryError(f"{origin}: version {data['version']!r} is not x.y.z")
     if not CATEGORY.match(str(data["category"])):
         raise RegistryError(f"{origin}: category {data['category']!r} is not kebab")
+    try:
+        data["dependencies"] = list(dependencies.validate(
+            data.get("dependencies"), str(data["name"])))
+    except dependencies.InvalidDependency as error:
+        raise DependencyFrontmatterError(str(error)) from error
     return data
 
 
@@ -118,7 +128,12 @@ def load_skills() -> dict[str, Skill]:
             raise RegistryError(f"{entry.name}: name {data['name']!r} != directory")
         skill = Skill(name=str(data["name"]), version=str(data["version"]),
                       description=str(data["description"]), category=str(data["category"]),
-                      source_dir=pathlib.Path(entry))
+                      source_dir=pathlib.Path(entry),
+                      dependencies=tuple(data["dependencies"]))
+        try:
+            dependencies.check_not_self(skill.id, skill.name, skill.dependencies)
+        except dependencies.InvalidDependency as error:
+            raise DependencyFrontmatterError(str(error)) from error
         if skill.name in skills:
             raise RegistryError(f"{skill.name}: duplicate skill name")
         skills[skill.name] = skill

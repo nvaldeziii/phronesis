@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.22.0
+version: 0.23.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,36 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.23.0
+
+### Added
+
+- Skill dependencies. A `SKILL.md` may declare `dependencies:
+  ["builtin.sectionize-markdown>=1.0.0", ...]`, any number of requirement
+  strings `<group>.<name>[<op>x.y.z[,<op>x.y.z...]]` with `==`, `!=`, `>=`,
+  `<=`, `>`, `<`, and `~=` (SPEC section 16, skills plan section 16).
+  `install` and `update` plan them first, in the same harness and scope,
+  in one draft and one prompt, each line ending in `(required by <name>)`.
+  A cycle, a missing id, or an unsatisfiable version refuses the whole run
+  with exit 2 and writes nothing. `--no-deps` on `install` and `update`
+  skips the resolution.
+- `uninstall` warns `warning: <other> requires <requirement>` when another
+  installed skill needs the one being removed, and removes it as asked.
+  `update` holds back an entry whose new version would break another
+  installed skill's requirement. `import` warns about unmet requirements and
+  does not resolve them.
+- The state file records each entry's `dependencies` (schema stays 2).
+- Every table (`catalog`, `search`, `show`, `list`) prints a
+  `requires:` line under a skill that has dependencies, `show` adds `also
+  installs: ...`, and the `--json` rows carry `dependencies` (SPEC items
+  3.3.6, 3.3.7, 3.6, 15.12).
+- `autotest.py`'s `builtin_feed` check validates the bundled dependencies.
+
+### Changed
+
+- `specification-writer` 1.2.0 declares `builtin.sectionize-markdown>=1.0.0`,
+  so its link to that skill is no longer dead on a fresh machine.
 
 ## 0.22.0
 

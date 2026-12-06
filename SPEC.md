@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.22.0
+version: 0.23.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -29,6 +29,7 @@ behavior changes, then change the code and the tests to match.
 - [13. Tab-completion init](#13-tab-completion-init)
 - [14. Sources](#14-sources)
 - [15. Caches, locks, and limits](#15-caches-locks-and-limits)
+- [16. Dependencies](#16-dependencies)
 
 <!-- toc-end -->
 
@@ -157,6 +158,28 @@ phronesis/
     terminal width (at least 40 columns; 80 when the width cannot
     be read), every line indented by 8 spaces. Long words and
     hyphenated words are not split.
+  - **3.3.6** When a skill has dependencies (SPEC item 4.9), a
+    `requires:` line follows its description, indented by the same 8
+    spaces. It lists every requirement string in declaration order,
+    separated by a comma and a space, for example
+    `requires: builtin.sectionize-markdown>=1.0.0, builtin.memory`.
+    It wraps like the description, and continuation lines are indented
+    by 18 spaces so they line up under the first requirement. When
+    colors are enabled (SPEC item 3.3.5), the `requires:` label is dim
+    (`ESC[2m`) and each requirement's id is green. A skill with no
+    dependencies has no `requires:` line. The line appears in every
+    SPEC item 3.3 table: `catalog`, `search`, `show`, and `list`
+    (SPEC item 3.9).
+  - **3.3.7** Where the dependencies come from in a table row: the
+    live `SKILL.md` for an entry from a `local` feed; the cached
+    checkout or archive for a git or archive entry that is already in
+    the cache (the read never touches the network); and the state
+    entry's recorded `dependencies` (SPEC item 8.2) for a tracked
+    `list` row. A git or archive entry that is not cached yet shows
+    `requires: -` (not known until fetched), the same rule as its `-`
+    version cell (SPEC item 14.3). An untracked `list` row reads its
+    `SKILL.md` leniently (SPEC item 4.8). When the key does not parse
+    there, the row shows `requires: ?`.
   - **3.3.5** Color like daedalus: when enabled, the padded name
     cell is green (`ESC[32m`), the version cell yellow (`ESC[33m`),
     the category cell bright blue (`ESC[94m`), the source cell
@@ -186,7 +209,13 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   no tracked installation in `update` and `uninstall`.
 - **3.6** `phronesis show <skill>` prints the one-row table for
   that skill, then a blank line and
-  `install: phronesis install <skill>`.
+  `install: phronesis install <skill>`. The table carries the SPEC
+  item 3.3.6 `requires:` line. When the skill has dependencies, a line
+  `also installs: <id>, <id>` comes before the install line. It names
+  every skill the install would add, transitive dependencies included,
+  in SPEC item 16.5.3 order. It is computed from what is known without
+  the network (SPEC item 3.3.7), and `--no-deps` is mentioned after
+  it: `(skip with --no-deps)`.
 - **3.7** `-h` / `--help` prints the argparse rendering of the
   parser; `--version` prints the installed distribution version;
   when the metadata is missing, the version falls back to the
@@ -198,7 +227,7 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   candidates are the subcommand verbs, the `source` sub-verbs
   (`add`, `edit` - SPEC item 3.1.2), the `--harness` choices,
   and the flags (`--version`, `--init`, `--update`, `--bashrc`, `--dry-run`,
-  `-f` / `--force`, `--project`, `--source`; SPEC item 3.8.2 for
+  `-f` / `--force`, `--project`, `--source`, `--no-deps`; SPEC item 3.8.2 for
   its values).
   - **3.8.1** Skill names are deliberately not completed on any
     argument: the catalog can grow large once sources exist (SPEC
@@ -340,6 +369,14 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   6.16). Everything that writes or removes - `install`, `update`,
   `uninstall` - keeps the strict item 4.2 contract, so phronesis
   never overwrites or deletes a skill it cannot fully understand.
+- **4.9** The front matter may carry an optional `dependencies` key: a
+  list of requirement strings (SPEC section 16). A skill may have any
+  number of dependencies, each on its own element, for example
+  `dependencies: ["builtin.sectionize-markdown>=1.0.0", "builtin.memory"]`
+  or the YAML block-list form, one `- <requirement>` per line. A missing key
+  or an empty list means no dependencies. The key is checked under the
+  strict contract (SPEC item 16.2). `Skill` carries the parsed list as
+  `dependencies`.
 
 ## 5. Harnesses
 
@@ -406,6 +443,9 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   untouched, do not count toward `<N>`, and are never asked about.
   Then the CLI asks once on stderr and reads the answer from stdin:
   `proceed with <N> install(s)? [Y/n]`
+  The draft also holds the dependencies of the selected skill, before
+  it, each line ending with a space and `(required by <name>)` (SPEC item 16.5);
+  `--no-deps` leaves them out (SPEC item 16.6).
   - **6.2.1** `y`, `Y`, `yes`, or an empty answer (the default)
     runs the whole plan.
   - **6.2.2** Any other answer, or end of stdin, prints `aborted`
@@ -429,6 +469,8 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   a `SKILL.md` whose front matter parses and whose `name` equals the
   directory; anything else is refused with exit 2 and nothing is
   deleted. The skill does not need to still be bundled (SPEC item 8.3).
+  Dependencies are never removed with it; a skill that still needs it
+  produces a warning (SPEC item 16.7).
 - **6.7** After a successful removal the matching state entry
   `(name, harness, scope)` is dropped (SPEC item 8.3), and one line is
   printed: `removed <name> <version> (<harness>, <scope>) -> <path>`.
@@ -517,7 +559,7 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
 
 ## 7. Update
 
-- **7.1** `phronesis update [skill] [-f]` loads the state file and drafts one
+- **7.1** `phronesis update [skill] [-f] [--no-deps]` loads the state file and drafts one
   line per record before writing anything: `would update <name>
   <old> -> <new> (<harness>, <scope>)`, or `would reinstall <name>
   <version> (<harness>, <scope>)` when the recorded path is missing
@@ -556,6 +598,9 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   never copied and never asked about. When no entry remains to
   update or reinstall, the run prints `nothing to update` (the
   SPEC item 7.8 wording) and exits 0 without prompting.
+- **7.10** `update` plans new or unsatisfied dependencies of each new
+  version, and holds back an entry whose new version would break
+  another installed skill's requirement (SPEC item 16.8).
 
 ## 8. State file
 
@@ -568,7 +613,10 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   entry has `name`, `version`, `harness`, `scope`, `path`, and
   `installed` (an ISO date), plus the `source`
   feed name and the `id`, and the `protected`
-  pattern list copied from the feed entry (SPEC item 14.2.1) -
+  pattern list copied from the feed entry (SPEC item 14.2.1),
+  and the `dependencies` list of requirement strings read from the
+  installed `SKILL.md` (SPEC item 4.9; omitted or `[]` when it has
+  none; schema stays 2) -
   the uninstall guard runs on the recorded patterns, not on
   any hardcoded name (SPEC item 6.9):
 
@@ -584,6 +632,7 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
       "source": "builtin",
       "id": "builtin.python-tdd",
       "protected": ["MEMORIES.md"],
+      "dependencies": [],
       "installed": "2026-11-19"
     }
   ]
@@ -609,6 +658,8 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
 - **9.3** `frontmatter` requires the SPEC item 4.2 keys, checks the
   SPEC item 4.3 formats on every `skill/<name>/SKILL.md`, and fails
   when a skill directory lacks `MEMORIES.md` (SPEC item 4.7).
+  `builtin_feed` also checks the bundled `dependencies` (SPEC item
+  16.10).
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 90 percent in
   total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).
@@ -1165,7 +1216,10 @@ implemented and tested.
   installs each row by its id from its source, and refuses a row whose
   git commit no longer matches its pin (audit item 4.4.4).
 - **15.12** `--json` prints `catalog`, `search`, `list`, `verify`,
-  `outdated`, and `source list` as JSON arrays of rows. The data
+  `outdated`, and `source list` as JSON arrays of rows. The rows of
+  `catalog`, `search`, and `list` carry `dependencies`, a list of
+  requirement strings (`[]` for none), or `null` when not known (SPEC
+  item 3.3.7). The data
   shapes are in the JSON Schemas under `schemas/`.
 - **15.13** Exit codes: 0 for success and for nothing to do; 1 when
   `verify` finds a missing or modified install; 2 for a usage error or
@@ -1177,3 +1231,116 @@ implemented and tested.
 - **15.15** Coverage floors, enforced by `autotest.py` (SPEC item 9.4):
   90 percent for the `phronesis` package in total, and 90 percent for
   `cli.py` and for `sources.py` on their own (audit item 5.2.5).
+
+## 16. Dependencies
+
+A skill may need other skills. It declares them in its own front matter
+(SPEC item 4.9), and `install` and `update` plan them in the same draft
+(skills plan section 16).
+
+- **16.1** Requirement grammar. Each element of `dependencies` is one
+  string: `<id>[<spec>[,<spec>...]]`. Whitespace around the parts is
+  ignored.
+  - **16.1.1** `<id>` is a full SPEC item 3.3.3 id, `<group>.<name>`.
+    Both parts match `^[a-z0-9][a-z0-9-]*$`. A bare name with no group
+    is invalid.
+  - **16.1.2** `<spec>` is `<op><version>`. `<op>` is one of `==`, `!=`,
+    `>=`, `<=`, `>`, `<`, or `~=`. `<version>` is `x.y.z` (SPEC item
+    4.3).
+  - **16.1.3** Versions compare as tuples of three integers. `~=x.y.z`
+    means `>=x.y.z` and `<x.(y+1).0` (PEP 440 compatible release).
+  - **16.1.4** No specifier means any version satisfies the
+    requirement. A version satisfies a requirement when it satisfies
+    every specifier.
+  - **16.1.5** Examples: `builtin.sectionize-markdown`,
+    `builtin.sectionize-markdown>=1.0.0`,
+    `builtin.memory>=1.0.0, <2.0.0`, `acme.parser~=1.4.0`.
+- **16.2** Validation is part of the strict front matter contract (SPEC
+  items 4.2, 14.2.3). Each of the following refuses the skill with exit
+  2 and `<name>: invalid dependency '<text>' (<reason>)`, and nothing is
+  installed:
+  - **16.2.1** `dependencies` is not a list of strings.
+  - **16.2.2** An element does not parse under SPEC item 16.1.
+  - **16.2.3** The skill names its own id.
+  - **16.2.4** Two elements name the same id.
+- **16.3** Resolution. Each dependency id resolves across every
+  registered source, the same way an id word does on `install` (SPEC
+  items 3.11, 14.4).
+  - **16.3.1** `--source` applies only to the skill typed on the
+    command line, never to its dependencies.
+  - **16.3.2** An id that matches no catalog entry refuses the whole
+    run with exit 2:
+    `<name>: requires <requirement>, which no registered source offers`.
+    Nothing is written.
+  - **16.3.3** A dependency is fetched like any install (section 14),
+    and its own `dependencies` are resolved in turn.
+- **16.4** Version choice, for each dependency in each target harness
+  and scope. "Live" is the version of the fetched `SKILL.md`, and
+  "installed" is the version in the state entry for the same
+  `(name, harness, scope)`.
+  - **16.4.1** Not installed, live satisfies: the draft line is `would
+    install` (SPEC item 6.2).
+  - **16.4.2** Installed and satisfies, live is the same version: the
+    draft line is up to date, and it does not count toward `<N>`.
+  - **16.4.3** Installed and satisfies, live is a different version and
+    satisfies: the draft line is `would update`, so an unpinned
+    dependency moves to the latest version.
+  - **16.4.4** Installed and satisfies, live does not satisfy: the
+    installed copy is kept, and the draft prints `<name> <installed> is
+    kept (<harness>, <scope>): <live> does not satisfy <requirement>`.
+  - **16.4.5** Installed and does not satisfy, live satisfies: the
+    draft line is `would update`.
+  - **16.4.6** Neither satisfies: the whole run is refused with exit 2,
+    `<name>: requires <requirement>, but <source> offers <live>`, and
+    nothing is written.
+- **16.5** Planning.
+  - **16.5.1** The plan holds each `(name, harness, scope)` once. When
+    several skills need the same dependency, every requirement on it
+    must hold. The requirements combine, and SPEC item 16.4 applies to
+    the combined requirement.
+  - **16.5.2** The skill typed on the command line also takes part. A
+    requirement on it from one of its own dependencies (a cycle) is
+    refused, see SPEC item 16.5.4.
+  - **16.5.3** The draft lists dependencies before the skills that need
+    them, in a depth-first order with ties broken by name. The typed
+    skill comes last.
+  - **16.5.4** A cycle refuses the whole run with exit 2: `dependency
+    cycle: a.x -> b.y -> a.x`. Nothing is written.
+  - **16.5.5** Each draft line for a dependency ends with a space and `(required
+    by <name>[, <name>...])`. One prompt confirms the whole plan, with
+    `<N>` counting every line that writes (SPEC item 6.2).
+  - **16.5.6** Writes happen in draft order, and each entry is recorded
+    as soon as it lands (SPEC item 15.6).
+  - **16.5.7** When `install` targets several harnesses (SPEC item 5.3),
+    each harness is planned, confirmed, and written in turn. A refusal
+    for one harness (SPEC items 16.3.2, 16.4.6, 16.5.4) does not undo
+    the harnesses already written. Each harness's plan is
+    all-or-nothing on its own.
+- **16.6** `--no-deps`, on `install` and `update`, skips SPEC items 16.3
+  to 16.5. Only the named skills are planned. Their `dependencies` are
+  still validated (SPEC item 16.2) and recorded (SPEC item 8.2).
+- **16.7** `uninstall` never removes dependencies. Before it removes a
+  skill, it checks every other state entry in the same harness and
+  scope. For each entry whose recorded `dependencies` name the removed
+  skill's id, it prints to stderr `warning: <other> requires
+  <requirement>`, then removes the skill as asked. The exit code does
+  not change.
+- **16.8** `update`, without `--no-deps`:
+  - **16.8.1** It reads the dependencies of each fetched new version
+    and plans any missing or unsatisfied ones under SPEC items 16.3 to
+    16.5. Their draft lines appear before the entry that needs them.
+  - **16.8.2** It holds back an entry whose planned new version would
+    break a recorded requirement of another installed skill in the same
+    harness and scope. That entry is not written, and the draft prints
+    `held back <name> <live> (<harness>, <scope>): <other> requires
+    <requirement>`. The rest of the plan proceeds. When nothing else
+    remains, the run prints `nothing to update` (SPEC item 7.9).
+- **16.9** Lock files. `import` installs the rows of the lock file
+  only, and does not resolve dependencies, because the export already
+  lists every installation (SPEC item 15.11). After the import, each
+  recorded requirement that no imported or installed entry satisfies
+  prints `warning: <name> requires <requirement>`.
+- **16.10** `autotest.py`'s `builtin_feed` check also fails when a
+  bundled skill's `dependencies` do not parse, or name an id that is
+  not in the builtin feed, or that the bundled version does not satisfy
+  (SPEC item 9.3).

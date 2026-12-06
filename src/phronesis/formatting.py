@@ -5,6 +5,7 @@ Pure functions: no I/O, so the tests drive them with fixed widths.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 import textwrap
@@ -18,7 +19,11 @@ ELLIPSIS = "..."
 NAME_COLOR = "\033[32m"
 VERSION_COLOR = "\033[33m"
 CATEGORY_COLOR = "\033[94m"
+DIM_COLOR = "\033[2m"
 RESET = "\033[0m"
+REQUIRES_LABEL = "requires:"
+REQUIRES_INDENT = " " * (len(DESCRIPTION_INDENT) + len(REQUIRES_LABEL) + 1)
+REQUIRED_ID = re.compile(r"(?<![\w.<>=!~-])[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*(?=[<>=!~,\s]|$)")
 
 
 def colors_enabled(stream=None) -> bool:
@@ -84,6 +89,33 @@ def wrapped_description(description: str, width: int) -> list[str]:
     return wrapper.wrap(description)
 
 
+def requires_lines(dependencies, width: int) -> list[str]:
+    """The `requires:` line of a table row, wrapped (SPEC items 3.3.6, 3.3.7).
+
+    A tuple lists its requirements (nothing when empty), None shows `-`
+    (not known until fetched), and "?" shows `?` (an unparseable key).
+    """
+    if dependencies is None:
+        listing = "-"
+    elif dependencies == "?":
+        listing = "?"
+    elif dependencies:
+        listing = ", ".join(dependencies)
+    else:
+        return []
+    wrapper = textwrap.TextWrapper(width=max(width, MIN_WRAP_WIDTH),
+                                   break_long_words=False, break_on_hyphens=False,
+                                   initial_indent=DESCRIPTION_INDENT,
+                                   subsequent_indent=REQUIRES_INDENT)
+    lines = wrapper.wrap(f"{REQUIRES_LABEL} {listing}")
+    if colors_enabled():
+        lines[0] = lines[0].replace(
+            REQUIRES_LABEL, f"{DIM_COLOR}{REQUIRES_LABEL}{RESET}", 1)
+        lines = [REQUIRED_ID.sub(lambda m: f"{NAME_COLOR}{m.group(0)}{RESET}", line)
+                 for line in lines]
+    return lines
+
+
 def format_list(version_line: str, skills: list) -> str:
     """Version line, then the table with wrapped descriptions (SPEC item 3.3)."""
     lines = [version_line]
@@ -116,4 +148,5 @@ def format_list(version_line: str, skills: list) -> str:
             lines.extend(skill.install_lines(width))
         else:
             lines.extend(wrapped_description(skill.description, width))
+        lines.extend(requires_lines(getattr(skill, "dependencies", ()), width))
     return "\n".join(lines)

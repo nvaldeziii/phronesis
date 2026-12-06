@@ -26,6 +26,8 @@ from daedalus.linter import api as linter_api
 from daedalus.linter.base import LinterError
 from daedalus.linter.report import format_all
 
+from phronesis import dependencies
+
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
@@ -179,6 +181,27 @@ def run_frontmatter() -> int:
     return check_skills_dir() + sum(check_frontmatter(path) for path in skills)
 
 
+def dependency_problems(front: dict, name: str, feed_rows: dict) -> list[str]:
+    """Bundled `dependencies` that do not parse, are not bundled, or are not met (SPEC 16.10)."""
+    try:
+        texts = dependencies.validate(front.get("dependencies"), name)
+        dependencies.check_not_self(f"builtin.{name}", name, texts)
+    except dependencies.InvalidDependency as error:
+        return [str(error)]
+    problems = []
+    for text in texts:
+        requirement = dependencies.parse(text)
+        group, _, other = requirement.id.partition(".")
+        other_md = SKILL_ROOT / other / "SKILL.md"
+        if group != "builtin" or other not in feed_rows or not other_md.is_file():
+            problems.append(f"dependency {text!r} is not in the builtin feed")
+            continue
+        version = str((parse_frontmatter(other_md) or {}).get("version"))
+        if not requirement.satisfied_by(version):
+            problems.append(f"dependency {text!r} is not met by the bundled {version}")
+    return problems
+
+
 def check_builtin_feed() -> int:
     """The packaged builtin feed matches the bundle exactly (SPEC 14.7)."""
     if not SKILL_ROOT.is_dir():
@@ -255,6 +278,7 @@ def check_builtin_feed() -> int:
                    for pattern, protected in elements):
             problems.append("no protected pattern covers the MEMORIES.md "
                             "template (SPEC items 4.7, 14.2.1)")
+        problems.extend(dependency_problems(front, name, by_name))
         for problem in problems:
             logger.error(" [FAIL] builtin_feed %s: %s", name, problem)
             errors += 1

@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from phronesis import registry, state
+from phronesis import dependencies, registry, state
 
 BUILTIN_REF = "builtin://"
 PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
@@ -85,6 +85,7 @@ class Entry:
     files: tuple[str, ...]  # the whitelist patterns (SPEC item 14.2.1)
     protected: tuple[str, ...]  # the protected patterns (SPEC items 14.2.1, 6.8)
     local_dir: pathlib.Path | None  # the skill dir for local installs
+    dependencies: tuple[str, ...] | None = None  # None: not known (SPEC item 3.3.7)
 
 
 @dataclasses.dataclass
@@ -540,11 +541,15 @@ def parse_feed(text: str, source_hint: str = "<feed>") -> tuple[str, list[dict]]
 
 
 def _live_version(entry: dict, base_dir: pathlib.Path | None) \
-        -> tuple[str, pathlib.Path | None]:
-    """The live version of a local entry, '-' when not readable (14.3)."""
+        -> tuple[str, pathlib.Path | None, tuple[str, ...] | None]:
+    """The live version of a local entry, '-' when not readable (14.3).
+
+    The third value is the skill's `dependencies` (SPEC item 3.3.7), None
+    when they cannot be read.
+    """
     kind = entry["install"]["type"]
     if kind != "local" or base_dir is None:
-        return "-", None
+        return "-", None, None
     skill_dir = (base_dir / entry["install"]["path"]).resolve()
     skill_md = skill_dir / "SKILL.md"
     try:
@@ -552,12 +557,44 @@ def _live_version(entry: dict, base_dir: pathlib.Path | None) \
                                           origin=str(skill_md))
     except (registry.RegistryError, OSError) as error:
         _warn(f"{entry['id']}: unreadable local skill: {error}")
-        return "-", skill_dir
+        return "-", skill_dir, None
     if str(data["name"]) != entry["name"]:
         _warn(f"{entry['id']}: SKILL.md name {data['name']!r} does not "
               f"match the feed entry (SPEC item 14.2.3)")
-        return "-", skill_dir
-    return str(data["version"]), skill_dir
+        return "-", skill_dir, None
+    return str(data["version"]), skill_dir, tuple(data["dependencies"])
+
+
+def cached_dependencies(entry: Entry, environ=None) -> tuple[str, ...] | None:
+    """The dependencies of an entry from what is on disk, never the network (SPEC item 3.3.7).
+
+    Local entries carry them already. A git entry reads its cached
+    checkout, an archive entry its cached archive; None when not cached
+    or unreadable.
+    """
+    if entry.install["type"] == "local":
+        return entry.dependencies
+    scratch = None
+    try:
+        if entry.install["type"] == "archive":
+            archive = cache_dir(environ) / "archives" / f"{entry.install['sha256']}.archive"
+            if not archive.is_file():
+                return None
+            raw_dir, scratch = _fetch_archive(entry, environ, False, True)
+        else:
+            raw_dir, _commit = _git_clone_cached(
+                entry.install["url"], entry.install.get("ref"), True, environ,
+                False, True, what=entry.id)
+            if entry.install.get("subdir"):
+                raw_dir = _subdir_root(raw_dir, entry.install["subdir"], entry.id)
+        data = registry.parse_frontmatter(
+            (raw_dir / "SKILL.md").read_text(encoding="utf-8"), origin=entry.id)
+        return tuple(data["dependencies"])
+    except (SourcesError, registry.RegistryError, OSError):
+        return None
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 def load_feeds(environ: dict[str, str] | None = None, *,
@@ -579,7 +616,7 @@ def load_feeds(environ: dict[str, str] | None = None, *,
             continue
         entries = []
         for raw in raw_entries:
-            version, local_dir = _live_version(raw, base_dir)
+            version, local_dir, deps = _live_version(raw, base_dir)
             parsed = _parsed_files(raw["files"])
             entries.append(Entry(name=raw["name"], id=raw["id"],
                                  description=raw["description"],
@@ -587,7 +624,7 @@ def load_feeds(environ: dict[str, str] | None = None, *,
                                  version=version,
                                  install=raw["install"],
                                  files=parsed[0], protected=parsed[1],
-                                 local_dir=local_dir))
+                                 local_dir=local_dir, dependencies=deps))
         feeds.append(Feed(name=name, ref=row["ref"], base_dir=base_dir,
                           entries=entries))
     return feeds
@@ -670,6 +707,8 @@ def _validate_fetched(skill_dir: pathlib.Path, entry: Entry) -> dict:
     try:
         data = registry.parse_frontmatter(
             skill_md.read_text(encoding="utf-8"), origin=str(skill_md))
+    except registry.DependencyFrontmatterError as error:
+        raise SourcesError(str(error)) from error  # SPEC item 16.2
     except registry.RegistryError as error:
         raise SourcesError(f"{entry.id}: refusing the fetched skill: "
                            f"{error}") from error
@@ -846,7 +885,12 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None, *,
                                source=entry.source,
                                group=entry.id.partition(".")[0],
                                protected=entry.protected,
-                               commit=commit)
+                               commit=commit,
+                               dependencies=tuple(data["dependencies"]))
+        try:
+            dependencies.check_not_self(skill.id, skill.name, skill.dependencies)
+        except dependencies.InvalidDependency as error:
+            raise SourcesError(str(error)) from error
     except BaseException:
         if temp is not None:
             temp.cleanup()

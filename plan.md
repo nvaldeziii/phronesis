@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.7.0
+version: 0.8.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -44,6 +44,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
   - [15.3 Architecture](#153-architecture)
   - [15.4 Third-party libraries](#154-third-party-libraries)
   - [15.5 Consistency with daedalus and fiona-assistant](#155-consistency-with-daedalus-and-fiona-assistant)
+- [16. Follow-up: skill dependencies](#16-follow-up-skill-dependencies)
 
 <!-- toc-end -->
 
@@ -926,3 +927,117 @@ behavior yet: SPEC changes first.
   and `--init` as hidden aliases for one minor release. A
   `self update` verb also ends the near-collision between
   `phronesis --update` (the tool) and `phronesis update` (the skills).
+
+## 16. Follow-up: skill dependencies
+
+Requested by the owner on 2026-12-06. Its own change, released as
+0.23.0. SPEC section 16 is the behavior; this section is the why and
+the order of work.
+
+Status (2026-12-06): implemented in 0.23.0, not committed
+(`src/phronesis/dependencies.py`, `test/test_dependencies.py`, 427 tests
+pass). The owner accepted that a multi-harness install is not undone
+when a later harness is refused (SPEC item 16.5.7). Open: the
+`review_code.md` and `review_ux.md` lint failures, `--json` row schemas
+for `catalog`, `search`, and `list`, and the commit and release.
+
+- **16.1** Problem: some skills only work well alongside another one.
+  `specification-writer` tells the agent to "always apply
+  sectionize-markdown conventions" and links to
+  `../sectionize-markdown/SKILL.md`, but `phronesis install
+  specification-writer` installs only that one skill, so the link is
+  dead on a fresh machine.
+- **16.2** Goal: a skill declares the skills it needs. Installing it
+  plans those skills too, in the same harness and scope, and in the
+  same draft and confirmation.
+  - **16.2.1** `phronesis install specification-writer` drafts
+    `sectionize-markdown` first, then `specification-writer`. Both lines
+    are confirmed with one answer.
+- **16.3** Decisions:
+  - **16.3.1** Dependencies are declared in the skill's own `SKILL.md`
+    front matter, under the key `dependencies`, and not in the feed.
+    Like the version (SPEC item 14.2), they travel with the skill and
+    cannot go stale in a feed. The cost is that archive and git skills
+    reveal their dependencies only after they are fetched, which the
+    planner already does before drafting.
+  - **16.3.2** Each dependency is a requirement string in the style of
+    pip's `requirements.txt`: an id, then an optional comma-separated
+    list of version specifiers, for example
+    `builtin.sectionize-markdown>=1.0.0` or
+    `builtin.memory>=1.0.0,<2.0.0`. With no specifier, any version
+    satisfies it, and the planner installs the latest version the
+    source offers.
+  - **16.3.3** A dependency names a skill by its full id
+    (`<group>.<name>`), not by a bare name. An id is unique across
+    feeds, and a bare name could silently resolve to a different skill
+    as sources are added (SPEC item 14.4).
+  - **16.3.4** Operators: `==`, `!=`, `>=`, `<=`, `>`, `<`, and `~=`
+    (compatible release, as in PEP 440). Versions are `x.y.z`, as in
+    SPEC item 4.3. phronesis compares them as integer tuples, so no new
+    runtime dependency is needed (skills plan item 15.4.3 keeps the
+    list short). `packaging` was considered and rejected for that
+    reason.
+  - **16.3.5** A source offers one live version per skill (SPEC item
+    14.2), not a version history. So "the latest version that
+    satisfies" means either that live version or the version already
+    installed, whichever satisfies the constraint (SPEC item 16.4).
+    When neither does, the whole install is refused and nothing is
+    written.
+  - **16.3.6** Dependencies install before the skills that need them,
+    in dependency order. A cycle is refused. Two skills that need the
+    same dependency get one plan line, and that line must satisfy both
+    constraints.
+  - **16.3.7** `--no-deps` on `install` and `update` skips dependency
+    resolution, like `pip install --no-deps`.
+  - **16.3.8** `uninstall` never removes dependencies. It warns when an
+    installed skill still needs the one being removed, and removes it
+    anyway, as asked.
+  - **16.3.9** `update` re-reads each updated skill's dependencies, so
+    a new version that adds one installs it too. It holds back an
+    update that would break another installed skill's constraint, and
+    says why.
+  - **16.3.10** The state entry records the `dependencies` list it was
+    installed with, so `uninstall` and `update` can check constraints
+    without parsing installed files. The schema number stays 2, because
+    the key is optional.
+  - **16.3.11** A skill may have any number of dependencies, one list
+    element each, and every one is resolved (transitively).
+  - **16.3.12** Dependencies are visible before anything installs.
+    Every table (`catalog`, `search`, `show`, `list`) prints a
+    `requires:` line under the description of a skill that has
+    dependencies, and `--json` rows carry a `dependencies` list. `show`
+    also names everything the install would add. Git and archive
+    entries that are not cached show `requires: -`, like their `-`
+    version cell, because reading them would cost a fetch (SPEC items
+    3.3.6, 3.3.7, 3.6).
+- **16.4** First use: `specification-writer` 1.2.0 declares
+  `dependencies: ["builtin.sectionize-markdown>=1.0.0"]`.
+- **16.5** Order of work: SPEC (section 16, and items 3.3.6, 3.3.7,
+  3.6, 3.8, 4.9, 15.12,
+  6.2, 6.6, 7.1, 7.10, 8.2, 9.3), then failing tests, then code, then
+  `skill/specification-writer/SKILL.md`, then the JSON schemas, README,
+  CHANGELOG, and the 0.23.0 version bump.
+  - **16.5.1** The tests go in `test/test_dependencies.py`: requirement
+    parsing, version matching, planning (order, diamond, cycle,
+    missing, unsatisfiable, already satisfied, update needed),
+    `--no-deps`, the uninstall warning, the update hold-back, the
+    `requires:` line and `--json` field in every table, and the
+    autotest check.
+  - **16.5.2** The code goes in a new `src/phronesis/dependencies.py`
+    (parsing, matching, planning), wired into `cli.py`'s install and
+    update planners. This follows skills plan item 15.3.2, which says
+    not to grow `cli.py`.
+- **16.6** Done when:
+  - **16.6.1** `uv run python autotest.py` passes.
+  - **16.6.2** On a clean `PHRONESIS_CONFIG`, `phronesis install
+    specification-writer -f` installs `sectionize-markdown` and then
+    `specification-writer`.
+  - **16.6.3** `phronesis install specification-writer --no-deps -f`
+    installs one skill.
+  - **16.6.4** `phronesis uninstall sectionize-markdown` prints the
+    `warning: specification-writer requires
+    builtin.sectionize-markdown>=1.0.0` warning (SPEC item 16.7).
+  - **16.6.5** `phronesis catalog`, `phronesis show
+    specification-writer`, and `phronesis list` show
+    `requires: builtin.sectionize-markdown>=1.0.0`. A test skill with
+    two dependencies shows both and installs both.
