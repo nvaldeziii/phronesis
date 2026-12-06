@@ -3,8 +3,8 @@ name: fiona
 category: productivity
 description: Operate an llm-wiki with the fiona-assistant CLI.
 author: nvaldez
-version: 2.2.0
-updated: 2026-10-14
+version: 2.3.0
+updated: 2026-12-03
 ---
 
 # Fiona
@@ -184,9 +184,12 @@ Never create, edit, or delete there.
 (section 18.3), but never edit, move, or delete a file already
 there. Never point a fixer at either `personal/` or `raw/`.
 
-**3.6** `librarian` and `mdoctor` also exist as their own console
-scripts. Call them through `fiona-assistant` so one binary covers
-every tool below.
+**3.6** Every tool is called through `fiona-assistant` (or its short
+name `fiona`). Since fiona-assistant 2.0.0 the separate `librarian`,
+`mdoctor`, and `html-js-lint` console scripts are gone. Use
+`fiona-assistant librarian ...` and `fiona-assistant lint <check>`.
+The old forms `wiki sanity`, `mdoctor chklint`, and similar still
+run as hidden aliases, but write the new forms in commands and notes.
 
 **3.7** Human reports go to stdout. Diagnostics go to stderr. Do not
 treat stderr warnings as the lint report.
@@ -211,18 +214,18 @@ with `fiona-assistant`.
 | Question | Command |
 | --- | --- |
 | Maintain the wiki: what needs work? | `housekeeping --json`, then section 19 |
-| Is this wiki healthy? | `wiki sanity --json --non-interactive` |
-| Markdown style on files I edited? | `mdoctor chklint <dir>` |
-| Auto-fix markdown style? | `mdoctor fix <writable-dir>` |
-| Missing `name` or `version`? | `fmlint chklint <dir>` |
-| JSON settings well formed? | `json-lint chklint <dir>` |
-| Python under the wiki? | `python-ruff chklint <dir>` |
+| Is this wiki healthy? | `sanity --json --non-interactive` |
+| Markdown style on files I edited? | `lint markdown <dir>` |
+| Auto-fix markdown style? | `lint markdown <dir> --fix` |
+| Missing `name` or `version`? | `lint frontmatter <dir>` |
+| JSON settings well formed? | `lint json <dir>` |
+| Python under the wiki? | `lint python <dir>` |
 | New files or new headings? | `librarian toc` and `librarian toc file` |
-| What links to what? | `wiki graph` |
-| New source, a URL or a file? | `wiki ingest <source> --json`, then section 18 |
-| Ingested pages not refined yet? | `wiki ingest --pending --json` |
-| Empty directory, start a wiki? | `wiki init <dir>` |
-| Template behind the installed package? | `wiki check-update`, then `wiki update --dry-run` |
+| What links to what? | `graph` |
+| New source, a URL or a file? | `ingest <source> --json`, then section 18 |
+| Ingested pages not refined yet? | `ingest --pending --json` |
+| Empty directory, start a wiki? | `init <dir>` |
+| Template behind the installed package? | `check-update`, then `update --dry-run` |
 | A `*-update` file appeared? | Merge it, section 19.8 |
 | Ingest or housekeeping done? | `git save --description TEXT` |
 
@@ -650,7 +653,7 @@ fiona-assistant git status
 fiona-assistant git save --description TEXT
 fiona-assistant git snapshot <tag_name> --description TEXT
 fiona-assistant git restore <tag_name>
-fiona-assistant git clean
+fiona-assistant git clean [--yes]
 fiona-assistant git undo
 ```
 
@@ -678,7 +681,7 @@ exits 1.
 | `save -d TEXT` | `Committed: <sha>` | Tree is already clean |
 | `snapshot TAG -d TEXT` | `Snapshot created: commit=<sha>, tag=<tag>` | Save would refuse |
 | `restore TAG` | `Restored to: <sha>` | Tree is dirty |
-| `clean` | `Working tree cleaned. All changes discarded.` | Tree is already clean |
+| `clean [--yes]` | `Working tree cleaned. Changes saved in stash@{0}; recover them with: git stash pop` | Tree is already clean; no terminal and no `--yes`; the answer is not yes |
 | `undo` | `Undo to: <sha>` | Tree is dirty, or only one commit exists |
 | `status` | `Status: clean` or `Status: dirty`, then `git status` | — |
 
@@ -690,10 +693,20 @@ exits 1.
 **12.9** `restore` accepts the full tag or the suffix and adds a new
 commit. History before that commit stays.
 
-**12.10** `clean` is `git reset --hard HEAD` and `git clean -fd`.
-`undo` is `git reset --hard HEAD~1`.
+**12.10** `clean` lists the changes, asks `Discard these changes? [y/N]`,
+and on yes runs `git stash push --include-untracked`. The default is
+No. Pass `--yes` only after the user agreed. Nothing is deleted: the
+changes come back with `git stash pop`. Ignored files such as
+`personal/` are not touched.
 
-**12.11** Do not use `clean`, `undo`, or `restore` to discard work
+**12.11** `undo` adds a revert commit, `Undo <sha>: <subject>`. The
+undone commit stays in history.
+
+**12.12** `restore` makes the tree equal the tag: files added after
+the tag are removed. Stash or save first, because the tree must be
+clean.
+
+**12.13** Do not use `clean`, `undo`, or `restore` to discard work
 the user has not agreed to drop.
 
 ## 13. How to read a run
