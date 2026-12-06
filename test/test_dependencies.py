@@ -498,10 +498,15 @@ def test_catalog_search_and_show_print_requires_for_two_dependencies(world, caps
     world.skill("base")
     world.skill("mid", deps=["acme.base"])
     world.skill("top", deps=["acme.mid>=1.0.0", "builtin.memory"])
-    for argv in (("catalog",), ("search", "top"), ("show", "top")):
+    for argv in (("catalog",), ("search", "top")):  # the requires column
         code, out, _err = run(capsys, *argv)
         assert code == 0
-        assert "        requires: acme.mid>=1.0.0, builtin.memory" in out.splitlines()
+        row = next(line for line in out.splitlines()
+                   if line.startswith("acme.top"))
+        assert row.endswith("mid, memory")  # names, no pins (SPEC item 3.3.6)
+    code, out, _err = run(capsys, "show", "top")  # the full requires: line
+    assert code == 0
+    assert "        requires: acme.mid>=1.0.0, builtin.memory" in out.splitlines()
     code, out, _err = run(capsys, "show", "top")
     lines = out.splitlines()
     # bundled memory itself requires builtin.sectionize-markdown, which comes first
@@ -526,7 +531,7 @@ def test_list_shows_recorded_dependencies_and_lenient_untracked(world, capsys, t
     world.skill("top", deps=["acme.base"])
     run(capsys, "install", "top", "-f", "--harness", "vibe")
     out = run(capsys, "list")[1]
-    assert "        requires: acme.base" in out
+    assert "acme.top   1.0.0    testing   base" in out.splitlines()
     rows = {r["name"]: r for r in json.loads(run(capsys, "list", "--json")[1])}
     assert rows["top"]["dependencies"] == ["acme.base"] and rows["base"]["dependencies"] == []
     loose = harnesses.HARNESS_REGISTRY["vibe"].global_dir() / "loose"
@@ -534,7 +539,7 @@ def test_list_shows_recorded_dependencies_and_lenient_untracked(world, capsys, t
     (loose / "SKILL.md").write_text(PLAIN.format(
         name="loose", version="1.0.0", deps="dependencies: [bare]\n"), encoding="utf-8")
     out = run(capsys, "list")[1]
-    assert "        requires: ?" in out
+    assert "untracked  ?" in out  # the source shows, the requires cell says ?
     rows = {r["name"]: r for r in json.loads(run(capsys, "list", "--json")[1])}
     assert rows["loose"]["dependencies"] is None
 

@@ -1,4 +1,4 @@
-"""Table rendering for the skills list (SPEC items 3.3.1 to 3.3.5).
+"""Table rendering for the skills list (SPEC items 3.3.1 to 3.3.7).
 
 Pure functions: no I/O, so the tests drive them with fixed widths.
 """
@@ -10,10 +10,13 @@ import shutil
 import sys
 import textwrap
 
+from phronesis import dependencies
+
 VERSION_COLUMN_MIN_WIDTH = 7
 DESCRIPTION_INDENT = " " * 8
 MIN_WRAP_WIDTH = 40
 FALLBACK_WRAP_WIDTH = 80
+MIN_REQUIRES_COLUMN = 8
 ELLIPSIS = "..."
 
 NAME_COLOR = "\033[32m"
@@ -22,6 +25,7 @@ CATEGORY_COLOR = "\033[94m"
 DIM_COLOR = "\033[2m"
 RESET = "\033[0m"
 REQUIRES_LABEL = "requires:"
+REQUIRES_HEADER = "requires"
 REQUIRES_INDENT = " " * (len(DESCRIPTION_INDENT) + len(REQUIRES_LABEL) + 1)
 REQUIRED_ID = re.compile(r"(?<![\w.<>=!~-])[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*(?=[<>=!~,\s]|$)")
 
@@ -116,37 +120,122 @@ def requires_lines(dependencies, width: int) -> list[str]:
     return lines
 
 
-def format_list(version_line: str, skills: list) -> str:
-    """Version line, then the table with wrapped descriptions (SPEC item 3.3)."""
+def dependency_names(deps) -> str:
+    """The `requires` column cell: the names, no version pins (SPEC item 3.3.6).
+
+    A tuple lists its names (nothing when empty), None shows `-`
+    (not known until fetched), and "?" shows `?` (an unparseable key).
+    """
+    if deps is None:
+        return "-"
+    if deps == "?":
+        return "?"
+    names: list[str] = []
+    for text in deps:
+        try:
+            requirement = dependencies.parse(text)
+        except dependencies.InvalidRequirement:
+            name = str(text).strip()
+        else:
+            name = requirement.id.partition(".")[2] or requirement.id
+        if name and name not in names:
+            names.append(name)
+    return ", ".join(names)
+
+
+def requires_cell_lines(text: str, width: int) -> list[str]:
+    """The requires cell, wrapped to the column width; a lone long name is cut."""
+    if len(text) <= width:
+        return [text]
+    wrapper = textwrap.TextWrapper(width=width, break_long_words=False,
+                                   break_on_hyphens=False)
+    parts = wrapper.wrap(text)
+    return [part if len(part) <= width
+            else part[:width - len(ELLIPSIS)] + ELLIPSIS for part in parts]
+
+
+def source_cell(skill) -> str:
+    """The source of a row, shown only when it is not the id's group (SPEC item 6.17)."""
+    group = skill.id.partition(".")[0] if "." in skill.id else ""
+    return skill.source if skill.source != group else ""
+
+
+def id_cell(skill_id: str, width: int) -> str:
+    """The id cell: the group plain, the skill-name part green (SPEC item 3.3.5)."""
+    if not colors_enabled():
+        return f"{skill_id:<{width}}"
+    group, dot, name = skill_id.partition(".")
+    if not dot or not name:  # a bare id is all name
+        return colorize(f"{skill_id:<{width}}", NAME_COLOR)
+    return f"{group}.{NAME_COLOR}{name:<{width - len(group) - 1}}{RESET}"
+
+
+def format_list(version_line: str, skills: list, *,
+                requires_line: bool = False) -> str:
+    """Version line, then the table with wrapped descriptions (SPEC item 3.3).
+
+    The dependencies are a `requires` column of names. `requires_line`
+    (the `show` verb) keeps the wrapped `requires:` line of full
+    requirement strings under the row instead (SPEC items 3.3.6, 3.6).
+    """
     lines = [version_line]
     if not skills:
         return lines[0]
     lines.append("")
     entries = sorted(skills, key=lambda skill: skill.name)
-    name_width = column(["skill", *[s.name for s in entries]])
-    id_width = column(["id", *[s.id for s in entries]])
-    version_width = column(["version", *[s.version for s in entries]], VERSION_COLUMN_MIN_WIDTH)
-    category_width = column(["category", *[s.category for s in entries]])
-    source_width = column(["source", *[s.source for s in entries]])
-    lines.append(f"{'skill':<{name_width}}  {'id':<{id_width}}"
-                 f"  {'version':<{version_width}}"
-                 f"  {'category':<{category_width}}"
-                 f"  {'source':<{source_width}}")
-    lines.append(f"{'-' * name_width}  {'-' * id_width}"
-                 f"  {'-' * version_width}"
-                 f"  {'-' * category_width}  {'-' * source_width}")
     width = wrap_width()
-    for skill in entries:
-        lines.append("  ".join([
-            cell(skill.name, name_width, NAME_COLOR),
-            cell(skill.id, id_width),
-            cell(skill.version, version_width, VERSION_COLOR),
-            cell(skill.category, category_width, CATEGORY_COLOR),
-            cell(skill.source, source_width),
-        ]))
+    id_width = column(["id", *[s.id for s in entries]])
+    version_width = column(["version", *[s.version for s in entries]],
+                           VERSION_COLUMN_MIN_WIDTH)
+    category_width = column(["category", *[s.category for s in entries]])
+    sources = [source_cell(skill) for skill in entries]
+    show_source = any(sources)
+    source_width = column(["source", *sources]) if show_source else 0
+    fixed = (id_width + 2 + version_width + 2 + category_width
+             + (2 + source_width if show_source else 0))
+    headers = [f"{'id':<{id_width}}", f"{'version':<{version_width}}",
+               f"{'category':<{category_width}}"]
+    rules = ["-" * id_width, "-" * version_width, "-" * category_width]
+    if show_source:
+        headers.append(f"{'source':<{source_width}}")
+        rules.append("-" * source_width)
+    cells: list[str | None] = [None] * len(entries)
+    requires_width = 0
+    if not requires_line:
+        cells = [dependency_names(getattr(skill, "dependencies", ()))
+                 for skill in entries]
+        if any(cells):
+            available = width - fixed - 2
+            if available >= MIN_REQUIRES_COLUMN:
+                requires_width = min(column([REQUIRES_HEADER, *cells],
+                                             MIN_REQUIRES_COLUMN), available)
+                headers.append(f"{REQUIRES_HEADER:<{requires_width}}")
+                rules.append("-" * requires_width)
+            else:  # too narrow for a column: the wrapped line instead
+                requires_width = 0
+                cells = [None] * len(entries)
+    lines.append("  ".join(headers).rstrip())
+    lines.append("  ".join(rules))
+    for skill, cell_text in zip(entries, cells):
+        row = [id_cell(skill.id, id_width),
+               cell(skill.version, version_width, VERSION_COLOR),
+               cell(skill.category, category_width, CATEGORY_COLOR)]
+        if show_source:
+            row.append(cell(source_cell(skill), source_width))
+        tail: list[str] = []
+        if requires_width:
+            parts = requires_cell_lines(cell_text, requires_width)
+            row.append(colorize(parts[0], NAME_COLOR))
+            indent = " " * (fixed + 2)
+            tail = [indent + colorize(part, NAME_COLOR)
+                    for part in parts[1:]]
+        lines.append("  ".join(row).rstrip())
+        lines.extend(tail)
         if hasattr(skill, "install_lines"):  # list rows: one line per install
             lines.extend(skill.install_lines(width))
         else:
             lines.extend(wrapped_description(skill.description, width))
-        lines.extend(requires_lines(getattr(skill, "dependencies", ()), width))
+        if requires_line or not requires_width:
+            lines.extend(requires_lines(getattr(skill, "dependencies", ()),
+                                        width))
     return "\n".join(lines)

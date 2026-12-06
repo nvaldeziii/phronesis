@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.24.0
+version: 0.25.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,30 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.25.0
+
+### Changed
+
+- The table columns of `catalog`, `search`, `show`, and `list`
+  (from the 2026-12-06 table-columns UX review): the `skill` and
+  `source` columns are gone - the id's group is the source name,
+  so `builtin.python-tdd` already names the skill and its origin,
+  and the skill-name part of the id cell is green when colors are
+  on. Dependencies moved from a wrapped `requires:` line into a
+  `requires` column of dependency names (`specification-writer`),
+  sized to the width left after the other columns, wrapping under
+  the row when long; the full, pinned requirement strings stay in
+  `show` (which keeps its `requires:` line) and the `--json` rows.
+  A `source` column appears only when a row's source differs from
+  its id's group, so `untracked`, `unknown`, and `mixed` rows keep
+  their marker. No row line carries trailing spaces anymore.
+- Feeds must serve ids under their own name: `<source>.<name>` is
+  now enforced at feed validation (SPEC item 14.2.1); an id from
+  another group is refused and the entry skipped.
+- `list` rows whose installs disagree about the id (a tracked
+  `builtin.memory` beside an untracked `memory`) show the bare
+  skill name instead of `mixed`: the row must name its skill.
 
 ## 0.24.0
 

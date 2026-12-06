@@ -420,7 +420,26 @@ def test_parse_feed_skips_duplicate_ids_and_names(config, capsys):
     name, valid = sources.parse_feed(text)
     assert name == "dup" and [row["id"] for row in valid] == ["dup.a"]
     err = capsys.readouterr().err
-    assert "duplicate id" in err and "duplicate name" in err
+    assert "duplicate id" in err  # the second dup.a
+    # the third entry names another group: refused (SPEC item 14.2.1),
+    # so a duplicate name can no longer reach the name check on its own
+    assert "must use the source name as its group" in err
+
+
+def test_parse_feed_refuses_an_id_from_another_group(config, capsys):
+    text = json.dumps({"source": "acme", "skills": [
+        {"id": "mozilla.firefox", "name": "firefox", "description": "d",
+         "category": "testing", "files": ["*.md"],
+         "install": {"type": "local", "path": "firefox"}},
+        {"id": "acme.tool", "name": "tool", "description": "d",
+         "category": "testing", "files": ["*.md"],
+         "install": {"type": "local", "path": "tool"}},
+    ]})
+    name, valid = sources.parse_feed(text)
+    assert name == "acme" and [row["id"] for row in valid] == ["acme.tool"]
+    err = capsys.readouterr().err
+    assert ("id 'mozilla.firefox' must use the source name as its group: "
+            "<acme>.'firefox'") in err
 
 
 def test_feed_document_that_is_not_json_raises(config):

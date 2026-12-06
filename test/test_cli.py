@@ -57,7 +57,7 @@ def test_catalog_lists_every_skill(config, capsys):
     assert code == 0
     assert out.startswith("Phronesis Version:")
     assert "python-tdd" in out and TDD_VERSION in out and "development" in out
-    assert "builtin" in out and "source" in out
+    assert "builtin" in out and "requires" in out  # no source column (SPEC 3.3.2)
     assert "builtin.python-tdd" in out  # the id column (SPEC item 3.3.3)
     assert "fiona" in out
 
@@ -1194,7 +1194,7 @@ def test_list_shows_one_row_per_skill_with_every_path(config, capsys):
     run(capsys, "install", "python-tdd", "-f", "--harness", "all")
     code, out, _ = run(capsys, "list")
     assert code == 0
-    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    table_rows = [line for line in out.splitlines() if line.startswith("builtin.python-tdd")]
     assert len(table_rows) == 1
     assert str(config.parent / "home" / ".vibe" / "skills" / "python-tdd") in out
     assert str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd") in out
@@ -1217,7 +1217,7 @@ def test_list_gives_each_version_its_own_row(config, capsys):
     state.save(entries, state.state_path())
     code, out, _ = run(capsys, "list")
     assert code == 0
-    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    table_rows = [line for line in out.splitlines() if line.startswith("builtin.python-tdd")]
     assert len(table_rows) == 1  # one entry per skill, whatever the versions
     assert "mixed" in table_rows[0]  # the version column says the installs differ
     claude = str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd")

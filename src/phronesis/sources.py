@@ -461,6 +461,9 @@ def _valid_entry(data: object, source: str) -> tuple[bool, str]:
     if not group or not name or name != data["name"]:
         return False, (f"{source}: id {data['id']!r} must be "
                        f"<group>.<name> with the name {data['name']!r}")
+    if group != source:
+        return False, (f"{source}: id {data['id']!r} must use the source "
+                       f"name as its group: <{source}>.{data['name']!r}")
     if _parsed_files(data.get("files")) is None:
         return False, (f"{source}: entry {data.get('name', '?')!r} needs a "
                        "non-empty 'files' list of glob patterns - each "

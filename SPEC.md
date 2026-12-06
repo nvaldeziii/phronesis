@@ -140,49 +140,61 @@ phronesis/
 - **3.3** Listing format (`catalog`, `search`, `show`):
   - **3.3.1** First line `Phronesis Version: <version>`. When at
     least one skill is listed, a blank line and the table follow.
-  - **3.3.2** The table has a header row `skill`, `id`,
-    `version`, `category`, `source`, then a rule row of `-` per
-    column.
+  - **3.3.2** The table has a header row `id`, `version`, `category`,
+    `requires`, then a rule row of `-` per column.
     Columns are left-aligned, padded to the widest cell (header
     included), and separated by two spaces. The `version` column
-    is at least 7 wide.
+    is at least 7 wide. A `source` column stands after `category`
+    only when at least one row's source differs from its id's
+    group (SPEC item 6.17), and a row fills it only then; no row
+    line carries trailing spaces.
   - **3.3.3** One row per skill, sorted by name. `id` is the
-    skill's unique id `<group>.<name>`, a namespace that is NOT
-    the source (the winget `mozilla.firefox` pattern; SPEC items
-    3.11.1, 6.17.1); bundled skills use the group `builtin`, a
-    coincidence with the source name. `version` is the front
-    matter version, `category` the front matter category,
-    `source` the origin (where the skill came from: `builtin`;
-    SPEC section 14 extends this).
+    skill's unique id `<source>.<name>`: the group is the source
+    name (SPEC item 14.2.1), so the id names the skill and its
+    origin; when colors are enabled (SPEC item 3.3.5), the
+    skill-name part of the id cell is green. `version` is the
+    front matter version, `category` the front matter category.
   - **3.3.4** Under each row the description is wrapped to the
     terminal width (at least 40 columns; 80 when the width cannot
     be read), every line indented by 8 spaces. Long words and
     hyphenated words are not split.
-  - **3.3.6** When a skill has dependencies (SPEC item 4.9), a
-    `requires:` line follows its description, indented by the same 8
-    spaces. It lists every requirement string in declaration order,
-    separated by a comma and a space, for example
-    `requires: builtin.sectionize-markdown>=1.0.0, builtin.memory`.
-    It wraps like the description, and continuation lines are indented
-    by 18 spaces so they line up under the first requirement. When
-    colors are enabled (SPEC item 3.3.5), the `requires:` label is dim
-    (`ESC[2m`) and each requirement's id is green. A skill with no
-    dependencies has no `requires:` line. The line appears in every
-    SPEC item 3.3 table: `catalog`, `search`, `show`, and `list`
-    (SPEC item 3.9).
+  - **3.3.6** `requires`, the last column, holds a skill's
+    dependencies (SPEC item 4.9): the `<name>` of each requirement
+    string, in declaration order, separated by a comma and a
+    space (`specification-writer`); a skill with no dependencies
+    has an empty cell. The column is as wide as its widest cell
+    and no wider than the width left after the other columns; a
+    cell that does not fit wraps under its row, aligned to the
+    column start, and a single name longer than the column is cut
+    with `...`. When colors are enabled (SPEC item 3.3.5), the
+    requires cell is green. When less than 8 columns remain, the
+    table falls back to a `requires:` line under the row's
+    description, indented by the same 8 spaces as the description
+    and wrapped like it; it lists the full requirement strings in
+    declaration order, separated by a comma and a space, for
+    example `requires: builtin.sectionize-markdown>=1.0.0,
+    builtin.memory`, and continuation lines are indented by 18
+    spaces so they line up under the first requirement; the
+    `requires:` label is dim (`ESC[2m`) and each requirement's id
+    is green. `show` always uses the `requires:` line (SPEC item
+    3.6): one skill's full, pinned requirements are the detail
+    the verb exists for, and they do not fit a column cell.
   - **3.3.7** Where the dependencies come from in a table row: the
     live `SKILL.md` for an entry from a `local` feed; the cached
     checkout or archive for a git or archive entry that is already in
     the cache (the read never touches the network); and the state
     entry's recorded `dependencies` (SPEC item 8.2) for a tracked
     `list` row. A git or archive entry that is not cached yet shows
-    `requires: -` (not known until fetched), the same rule as its `-`
-    version cell (SPEC item 14.3). An untracked `list` row reads its
-    `SKILL.md` leniently (SPEC item 4.8). When the key does not parse
-    there, the row shows `requires: ?`.
-  - **3.3.5** Color like daedalus: when enabled, the padded name
-    cell is green (`ESC[32m`), the version cell yellow (`ESC[33m`),
-    the category cell bright blue (`ESC[94m`), the source cell
+    `-` in its requires cell (not known until fetched), the same
+    rule as its `-` version cell (SPEC item 14.3). An untracked
+    `list` row reads its `SKILL.md` leniently (SPEC item 4.8). When
+    the key does not parse there, the row shows `?` in its requires
+    cell.
+  - **3.3.5** Color like daedalus: when enabled, the
+    skill-name part of the padded id cell is green
+    (`ESC[32m`), the version cell yellow (`ESC[33m`),
+    the category cell bright blue (`ESC[94m`), the requires
+    cell green, the source cell
     plain, each colored cell followed by `ESC[0m`. Enabled when
     `NO_COLOR` is unset or empty and either `FORCE_COLOR` is
     non-empty or stdout is a terminal; a non-empty `NO_COLOR`
@@ -548,16 +560,24 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
   directories coincide - that directory is scanned once, under the
   scope that saw it first (global), and cannot produce a duplicate
   row.
-- **6.17** The `source` column: the recorded source of the state
+- **6.17** The `source` of a row: the recorded source of the state
   entry (SPEC item 14.5; `builtin` for legacy entries), `unknown` for a tracked
   entry whose skill is in no registered feed, `untracked` for an install found on disk
   with no state entry. The catalog tables (`catalog`, `search`,
-  `show`) show each entry's feed name.
+  `show`) never show it: a feed's ids carry the source name as
+  their group (SPEC item 14.2.1), so the id already says it. The
+  `source` column appears in a table only when at least one row's
+  source differs from its id's group, and a row fills it only
+  then: `unknown`, `untracked`, and `mixed` always differ, so
+  those rows keep their marker (SPEC item 3.3.2).
   - **6.17.1** The `id` column (SPEC item 3.3.3) of a list row:
-  a bundled installation shows its `<group>.<name>` id
+  a bundled installation shows its `<source>.<name>` id
   (`builtin.python-tdd`); a tracked entry whose skill left the
   bundle, and an untracked install, have no known group, so
-  their id is the bare skill name (`ghost`, `homemade`).
+  their id is the bare skill name (`ghost`, `homemade`). When
+  the installs of one name disagree about the id (a tracked
+  `builtin.memory` beside an untracked `memory`), the row shows
+  the bare name too: the row must name its skill.
 - **6.18** When an action would wipe a kept protected file -
   SPEC item 14.2.1 for the feed side, SPEC item 8.2 for the
   state side - the run asks once on stderr and reads the answer
@@ -989,8 +1009,9 @@ implemented and tested.
   ```
 
   - **14.2.1** Entry keys: `id` required and unique, the SPEC item
-    3.3.3 `<group>.<name>` namespace (the group is NOT the source;
-    a feed named `acme` may ship `mozilla.firefox`); `name`,
+    3.3.3 `<source>.<name>` namespace (the group is the source
+    name: a feed named `acme` ships `acme.<name>`, and an id
+    whose group differs is refused with the entry skipped); `name`,
     `description`, `category` required, the same contract as the
     front matter of SPEC items 4.2 and 4.3 (`name` equals the
     fetched skill's directory and `SKILL.md` name, `category` is
@@ -1083,7 +1104,8 @@ implemented and tested.
   `phronesis`, the second default row, wins over sources the user
   added later; otherwise earlier registered sources win over later
   ones. A
-  collision shows the winning source in the source column; an
+  collision shows the winning source in the id, whose group is the
+  source name (SPEC item 14.2.1); an
   install can disambiguate with `--source` (SPEC item 3.11.2) or
   by its unique id.
 - **14.5** A skill installed from a source records `source` and

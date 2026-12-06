@@ -1179,9 +1179,14 @@ def installed_lines(entry: sources.Entry) -> list[str]:
     return lines or ["installed: no"]
 
 
-def show_skills(skills) -> None:
-    """The version line and table for skills (SPEC items 3.3.1 to 3.3.5)."""
-    print(format_list(f"Phronesis Version: {version()}", list(skills)))
+def show_skills(skills, *, requires_line: bool = False) -> None:
+    """The version line and table for skills (SPEC items 3.3.1 to 3.3.7).
+
+    `requires_line` (the `show` verb) keeps the wrapped `requires:` line
+    of full requirement strings under the row (SPEC items 3.3.6, 3.6).
+    """
+    print(format_list(f"Phronesis Version: {version()}", list(skills),
+                      requires_line=requires_line))
 
 
 def search_skills(pattern: str | None, offline: bool = False,
@@ -1258,6 +1263,17 @@ def merged_dependencies(values):
     return tuple(union)
 
 
+def merged_id(members) -> str:
+    """The one id all installs share, else the bare name (SPEC item 6.17.1).
+
+    Installs of one name can disagree (a tracked `builtin.memory` and an
+    untracked `memory`); the row must still say which skill it is, and
+    `mixed` would not.
+    """
+    ids = {member.id for member in members}
+    return ids.pop() if len(ids) == 1 else members[0].name
+
+
 def grouped_rows(rows: list[InstalledRow]) -> list[InstalledRow]:
     """One row per skill name; each install's harness and version go on its own line."""
     groups: dict[str, list[InstalledRow]] = {}
@@ -1267,7 +1283,7 @@ def grouped_rows(rows: list[InstalledRow]) -> list[InstalledRow]:
     for name, members in groups.items():
         result.append(InstalledRow(
             name=name,
-            id=merged(m.id for m in members),
+            id=merged_id(members),
             version=merged(m.version for m in members),
             category=merged(m.category for m in members),
             source=merged(m.source for m in members),
@@ -1502,7 +1518,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
     if verb == "show":
         feeds = sources.load_feeds(offline=offline)
         entry = resolve_entry(parsed.skill, feeds)
-        show_skills(with_cached_dependencies([entry]))
+        show_skills(with_cached_dependencies([entry]), requires_line=True)
         print()
         print("\n".join(installed_lines(entry)))  # SPEC item 3.6.1
         added = also_installs(entry, feeds)

@@ -121,9 +121,9 @@ The example table:
 ```text
 Phronesis Version: 0.1.0
 
-skill        id                 version  category     source
------------  -----------------  -------  -----------  -------
-python-tdd   builtin.python-tdd 2.1.0    development  builtin
+id                  version  category     requires
+------------------  -------  -----------  ------------------
+builtin.python-tdd  2.1.0    development  sectionize-markdown
         Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage.
 ```
 
