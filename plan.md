@@ -1,6 +1,6 @@
 ---
 name: phronesis-skills-plan
-version: 0.8.0
+version: 0.9.0
 description: Plan for the phronesis-skills repository and shipping it as the default phronesis source.
 title: phronesis plan, phronesis-skills default source
 ---
@@ -45,6 +45,13 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
   - [15.4 Third-party libraries](#154-third-party-libraries)
   - [15.5 Consistency with daedalus and fiona-assistant](#155-consistency-with-daedalus-and-fiona-assistant)
 - [16. Follow-up: skill dependencies](#16-follow-up-skill-dependencies)
+- [17. Follow-up: code-architect and code-developer skills](#17-follow-up-code-architect-and-code-developer-skills)
+  - [17.1 The workflow](#171-the-workflow)
+  - [17.2 The implementation-spec.md format](#172-the-implementation-specmd-format)
+  - [17.3 code-architect](#173-code-architect)
+  - [17.4 code-developer](#174-code-developer)
+  - [17.5 specification-writer 2.0.0](#175-specification-writer-200)
+  - [17.6 Order of work and done when](#176-order-of-work-and-done-when)
 
 <!-- toc-end -->
 
@@ -1042,3 +1049,165 @@ and the release.
     specification-writer`, and `phronesis list` show
     `requires: builtin.sectionize-markdown>=1.0.0`. A test skill with
     two dependencies shows both and installs both.
+
+## 17. Follow-up: code-architect and code-developer skills
+
+Requested by the owner on 2026-12-06. Two new bundled skills split
+feature work between a planner who owns the commit and a developer
+who executes the plan. Ships in 0.23.0, beside skill dependencies
+(section 16), which the architect uses.
+
+### 17.1 The workflow
+
+- **17.1.1** Two roles, two files at the project root:
+  - **17.1.1.1** `specification.md`: what the project or feature does,
+    written and kept by the architect through the
+    specification-writer skill. It stays after the work is done.
+  - **17.1.1.2** `implementation-spec.md`: how to build it, a
+    checklist of tasks for the developer. It exists only while work
+    is in progress, and its remaining tasks are the progress record.
+- **17.1.2** The loop:
+  1. The architect plans: it updates `specification.md` and writes
+     or extends `implementation-spec.md`.
+  2. The developer executes: it implements the open tasks in order
+     and checks each box when that task is done.
+  3. The architect reviews every checked task. It removes each
+     accepted task from `implementation-spec.md`, and unchecks each
+     rejected one with a review note.
+  4. The architect commits the accepted work, then the loop repeats
+     until no task remains.
+- **17.1.3** Only the architect commits. The developer never runs
+  `git commit`, `git push`, or anything that writes history.
+- **17.1.4** One commit per accepted review. It holds the accepted code
+  and tests, the `specification.md` changes, and the edited
+  `implementation-spec.md`. When the last task is accepted, the commit
+  deletes `implementation-spec.md` instead. The plan is never
+  committed alone, so history never shows a plan without its code.
+
+### 17.2 The implementation-spec.md format
+
+The format is defined once, in code-architect, and quoted in
+code-developer, so each skill is self-contained (CONTRIBUTING skill
+contract).
+
+- **17.2.1** Front matter: `name: implementation-spec`, `version`,
+  `description` (the feature in one line), `specification` (the
+  `specification.md` items it implements), and `updated`.
+- **17.2.2** Body, sectionized (sectionize-markdown):
+  - **17.2.2.1** `## 1. Goal`: one paragraph, citing specification
+    items.
+  - **17.2.2.2** `## 2. Decisions`: the strategy the developer must not
+    re-decide, such as module layout, libraries, data shapes, and
+    error handling.
+  - **17.2.2.3** `## 3. Tasks`: each task is one checkbox list item,
+    `- [ ] **3.N** <imperative title>`, with these sub-items:
+    - **17.2.2.3.1** `files:` the paths to create or change.
+    - **17.2.2.3.2** `spec:` the specification items the task
+      satisfies.
+    - **17.2.2.3.3** `steps:` the concrete steps, tests first.
+    - **17.2.2.3.4** `done when:` checks the architect can run, such as
+      tests or commands.
+    - **17.2.2.3.5** `depends on:` earlier task ids, when any.
+  - **17.2.2.4** `## 4. Questions`: the developer adds a question here
+    instead of guessing, and the architect answers it by changing the
+    plan.
+- **17.2.3** Tasks are small enough to review in one sitting and are
+  ordered so that each one leaves the tests passing.
+- **17.2.4** Task ids are never renumbered. An accepted task disappears
+  and the others keep their ids, so citations in notes and commit
+  messages stay valid.
+
+### 17.3 code-architect
+
+- **17.3.1** Front matter: category `development`, and
+  `dependencies: ["builtin.specification-writer>=2.0.0"]`.
+- **17.3.2** Triggers: a feature request, a new project, or a review
+  of developer work.
+- **17.3.3** Plan:
+  - **17.3.3.1** Read the codebase and the existing
+    `specification.md`.
+  - **17.3.3.2** Ask the user only what changes the design.
+  - **17.3.3.3** Update `specification.md` (behavior, not
+    implementation).
+  - **17.3.3.4** Write `implementation-spec.md` in the item 17.2
+    format. When the file already exists, append new tasks with the
+    next free ids and leave the open ones alone.
+  - **17.3.3.5** Do not write production code.
+- **17.3.4** Review, for each checked task:
+  - **17.3.4.1** Read the diff, run its `done when` checks and the
+    project's full test gate, and compare the result with the
+    specification.
+  - **17.3.4.2** Accepted: delete the task item.
+  - **17.3.4.3** Rejected: uncheck it and add a sub-item
+    `review: <what is wrong, what done looks like>`.
+  - **17.3.4.4** Unchecked tasks are not reviewed.
+- **17.3.5** Commit, after the review:
+  - **17.3.5.1** When at least one task was accepted and the gate
+    passes, make the single commit of item 17.1.4.
+  - **17.3.5.2** The message names the accepted task ids and their
+    specification items, and follows the project's commit convention.
+  - **17.3.5.3** When accepted and rejected changes share files and
+    cannot be staged apart, do not commit. Send the rejected tasks back
+    first.
+  - **17.3.5.4** Never commit with a failing gate.
+- **17.3.6** Done: when no task remains, the commit of item 17.1.4
+  deletes `implementation-spec.md`.
+
+### 17.4 code-developer
+
+- **17.4.1** Front matter: category `development`, no dependencies.
+  It reads whatever language skill the project uses, such as
+  python-tdd, but does not require one.
+- **17.4.2** Trigger: an `implementation-spec.md` exists at the project
+  root, or the user asks to implement the plan.
+- **17.4.3** Start by reading `implementation-spec.md` and the
+  `specification.md` items it cites. When either file is missing, stop
+  and say so; do not invent a plan.
+- **17.4.4** Work through the open tasks (unchecked, including rejected
+  ones that carry a `review:` note) in order, respecting `depends on`.
+  - **17.4.4.1** For each task, follow its steps with tests first and
+    run its `done when` checks.
+  - **17.4.4.2** Then check the box (`- [x]`). Checking it is the
+    progress report, so check each task as it is finished, not all at
+    the end.
+  - **17.4.4.3** A task that cannot be done as written stays
+    unchecked, with a question in section 4.
+- **17.4.5** It may only touch the files a task names, plus the
+  checkboxes and the section 4 questions of `implementation-spec.md`.
+  It never edits `specification.md`, the `## 2. Decisions` section, or
+  task text.
+- **17.4.6** It never commits, pushes, amends, rebases, or stashes. It
+  leaves the changes in the working tree for the architect.
+- **17.4.7** It stops after the last open task and reports which task
+  ids it checked and which it left open, with the reason for each.
+
+### 17.5 specification-writer 2.0.0
+
+- **17.5.1** The file it writes is `specification.md` at the project
+  root, not `SPEC.md`. The skill text, its description, its template
+  heading, and its checklists all say `specification.md`. It is a
+  major version, because the output file changes.
+- **17.5.2** Existing projects: when the root holds `SPEC.md` and no
+  `specification.md`, ask the user before renaming it (`git mv SPEC.md
+  specification.md`, then fix the links to it). Never keep both
+  files.
+- **17.5.3** The description, `skill/builtin.json` row, and README row
+  change to match.
+
+### 17.6 Order of work and done when
+
+- **17.6.1** Add `skill/code-architect/` and `skill/code-developer/`:
+  - `SKILL.md`, sectionized, with front matter per SPEC item 4.2 and
+    the dependencies of items 17.3.1 and 17.4.1.
+  - `MEMORIES.md` from the memory template.
+  - The feed rows (`files` pattern `*.md` with `MEMORIES.md`
+    protected), the README rows, and a CHANGELOG 0.23.0 entry.
+- **17.6.2** Bump specification-writer to 2.0.0 per item 17.5.
+- **17.6.3** `uv run python autotest.py` passes. The builtin feed
+  check, the version-row gate (SPEC item 9.3.1), and the bundled
+  dependency check (SPEC item 16.10) cover the new rows.
+- **17.6.4** On a clean `PHRONESIS_CONFIG`, `phronesis install
+  code-architect -f` installs sectionize-markdown,
+  specification-writer, and code-architect, in that order.
+- **17.6.5** This repository keeps its own `SPEC.md`: renaming it is a
+  separate decision, and the owner is asked first (item 17.5.2).

@@ -61,7 +61,8 @@ def test_the_hardening_skill_moved_to_its_own_source():
 
 def test_categories_list_the_packed_skills():
     assert "python-tdd" in registry.categories()[registry.load_skills()["python-tdd"].category]
-    assert registry.categories()[registry.load_skills()["python-tdd"].category] == ["python-tdd"]
+    assert sorted(registry.categories()[registry.load_skills()["python-tdd"].category]) == [
+        "code-architect", "code-developer", "python-tdd"]
 
 
 def test_skill_id_is_the_builtin_group_plus_name():
@@ -73,7 +74,8 @@ def test_skill_id_is_the_builtin_group_plus_name():
 
 
 def test_skills_in_category_filters_by_label():
-    assert registry.skills_in_category("development") == {"python-tdd": registry.load_skills()["python-tdd"]}
+    assert set(registry.skills_in_category("development")) == {
+        "code-architect", "code-developer", "python-tdd"}
     assert registry.skills_in_category("security") == {}
     assert registry.skills_in_category("nonesuch") == {}
 

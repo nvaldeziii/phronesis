@@ -145,11 +145,13 @@ phronesis/
 
 | Skill | Version | Category | Purpose |
 | --- | --- | --- | --- |
+| [code-architect](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/code-architect/SKILL.md) | 1.0.0 | development | Plan a feature in specification.md and implementation-spec.md, review the developer's tasks, make the single commit |
+| [code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/code-developer/SKILL.md) | 1.0.0 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit |
 | [fiona](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/fiona/SKILL.md) | 2.3.0 | productivity | Operate an llm-wiki with the fiona-assistant CLI |
 | [memory](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/memory/SKILL.md) | 1.1.0 | productivity | Give a skill its own MEMORIES.md beside its SKILL.md |
 | [python-tdd](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/python-tdd/SKILL.md) | 2.1.0 | development | Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage. |
 | [sectionize-markdown](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/sectionize-markdown/SKILL.md) | 1.2.1 | documentation | Number headings and list items so each rule can be cited |
-| [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/specification-writer/SKILL.md) | 1.2.0 | documentation | Write structured, maintainable SPEC.md files |
+| [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/skill/specification-writer/SKILL.md) | 2.0.0 | documentation | Write structured, maintainable specification.md files |
 
 ### Default source skills
 

@@ -1,9 +1,10 @@
 ---
 name: specification-writer
-description: Load when writing or updating project specifications (SPEC.md).
-  Expert in creating structured and maintainable specification documents.
+description: Load when writing or updating project specifications
+  (specification.md). Expert in creating structured and maintainable
+  specification documents.
 type: skill
-version: 1.2.0
+version: 2.0.0
 category: documentation
 dependencies: ["builtin.sectionize-markdown>=1.0.0"]
 created: 2026-11-03
@@ -14,22 +15,29 @@ updated: 2026-12-06
 
 You are an expert in writing software project specifications.
 This skill provides guidance on creating structured, comprehensive, and
-maintainable SPEC.md files following established best practices.
+maintainable specification.md files following established best practices.
 
 ## When to Load
 
 Load this skill when:
 
-- Creating a new SPEC.md file for a project
+- Creating a new specification.md file for a project
 - Updating or expanding an existing specification
 - Reviewing specification structure and content
 - Ensuring specifications follow consistent patterns
+
+## File Location
+
+- The file is `specification.md` at the project root.
+- Existing projects: when the root holds `SPEC.md` and no
+  `specification.md`, ask the user before renaming it (`git mv SPEC.md
+  specification.md`, then fix the links to it). Never keep both files.
 
 ## Core Principles
 
 ### Sectionize-Markdown Conventions
 
-Always apply sectionize-markdown conventions to every SPEC.md file.
+Always apply sectionize-markdown conventions to every specification.md file.
 Reference: [sectionize-markdown skill](../sectionize-markdown/SKILL.md)
 
 - Every heading MUST be numbered: `## 1.` for sections, `### 1.1`
@@ -39,7 +47,7 @@ Reference: [sectionize-markdown skill](../sectionize-markdown/SKILL.md)
 - Anchors MUST follow GitHub-style slugs
 - Never renumber existing IDs - they may be cited elsewhere
 
-## SPEC.md Structure Template
+## specification.md Structure Template
 
 Use this structure as the foundation for all project specifications:
 
@@ -267,10 +275,10 @@ For each configuration file, document:
 
 ## Sectionize-Markdown Integration
 
-**CRITICAL**: Every SPEC.md file you create or modify MUST follow
+**CRITICAL**: Every specification.md file you create or modify MUST follow
 sectionize-markdown conventions completely.
 
-Before finalizing any SPEC.md:
+Before finalizing any specification.md:
 
 1. Apply numbered headings (## 1., ### 1.1, #### 1.1.1)
 2. Add bold IDs to all list items (- **1.1.1**)
@@ -283,7 +291,7 @@ all sectionizing conventions and requirements.
 
 ## Quality Checklist
 
-Before marking a SPEC as complete, verify:
+Before marking a specification as complete, verify:
 
 - [ ] **Structure**: All required sections are present
 - [ ] **Numbering**: All headings and list items are numbered correctly
@@ -299,12 +307,12 @@ Before marking a SPEC as complete, verify:
 
 - **Versioning**: Increment version in frontmatter with each update
 - **Changelog**: Maintain updated and created dates in frontmatter
-- **Review**: SPEC should be reviewed before major implementation
-- **Sync**: Keep SPEC in sync with implementation (update status)
+- **Review**: The specification should be reviewed before major implementation
+- **Sync**: Keep the specification in sync with implementation (update status)
 
 ## Tools and Automation
 
-When working with SPEC files:
+When working with specification files:
 
 - Use scripts to verify section numbering consistency
 - Automate TOC generation to avoid manual errors

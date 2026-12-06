@@ -2,6 +2,40 @@
   "source": "builtin",
   "skills": [
     {
+      "id": "builtin.code-architect",
+      "name": "code-architect",
+      "description": "Load for a feature request, a new project, or a review of developer work. Plans in specification.md and implementation-spec.md, reviews the code-developer's tasks, and makes the only commit.",
+      "category": "development",
+      "install": {
+        "type": "local",
+        "path": "code-architect"
+      },
+      "files": [
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
+      ]
+    },
+    {
+      "id": "builtin.code-developer",
+      "name": "code-developer",
+      "description": "Load when an implementation-spec.md exists at the project root, or to implement a plan. Executes its tasks in order, tests first, checks each box, never commits.",
+      "category": "development",
+      "install": {
+        "type": "local",
+        "path": "code-developer"
+      },
+      "files": [
+        "*.md",
+        {
+          "pattern": "MEMORIES.md",
+          "protected": true
+        }
+      ]
+    },
+    {
       "id": "builtin.fiona",
       "name": "fiona",
       "description": "Operate an llm-wiki with the fiona-assistant CLI.",
@@ -72,7 +106,7 @@
     {
       "id": "builtin.specification-writer",
       "name": "specification-writer",
-      "description": "Load when writing or updating project specifications (SPEC.md). Expert in creating structured and maintainable specification documents.",
+      "description": "Load when writing or updating project specifications (specification.md). Expert in creating structured and maintainable specification documents.",
       "category": "documentation",
       "install": {
         "type": "local",

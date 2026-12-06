@@ -14,6 +14,11 @@ only; this file holds the history (audit item 5.2.2).
 
 ### Added
 
+- `code-architect` 1.0.0 and `code-developer` 1.0.0, two bundled skills that
+  split feature work: the architect plans in `specification.md` and
+  `implementation-spec.md`, reviews, and makes the only commit; the
+  developer executes the tasks, checks each box, and never commits.
+  `code-architect` depends on `builtin.specification-writer>=2.0.0`.
 - `show <skill>` prints the installed state after the table: one
   `installed: <version> (<harness>, <scope>)` line per matching state
   entry, with `- update available` after it when the version differs, or
@@ -48,6 +53,9 @@ only; this file holds the history (audit item 5.2.2).
 
 ### Changed
 
+- Breaking: `specification-writer` 2.0.0 writes `specification.md` at the
+  project root instead of `SPEC.md`. For a project that has `SPEC.md`, the
+  skill asks before renaming it.
 - `specification-writer` 1.2.0 declares `builtin.sectionize-markdown>=1.0.0`,
   so its link to that skill is no longer dead on a fresh machine.
 - `python-tdd` 2.0.0 (shipped in commit 05ced0c without a note): the skill
