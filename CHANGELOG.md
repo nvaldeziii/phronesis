@@ -34,11 +34,40 @@ only; this file holds the history (audit item 5.2.2).
   installs: ...`, and the `--json` rows carry `dependencies` (SPEC items
   3.3.6, 3.3.7, 3.6, 15.12).
 - `autotest.py`'s `builtin_feed` check validates the bundled dependencies.
+- `autotest.py`'s `builtin_feed` check fails when the Version column of the
+  README skills table, or a README or SPEC sample row naming a bundled
+  skill, differs from that skill's front matter version (SPEC item 9.3.1).
 
 ### Changed
 
 - `specification-writer` 1.2.0 declares `builtin.sectionize-markdown>=1.0.0`,
   so its link to that skill is no longer dead on a fresh machine.
+- `python-tdd` 2.0.0 (shipped in commit 05ced0c without a note): the skill
+  is sectionized, with a stricter red/green loop and uv/ruff/mypy defaults.
+  Installed copies update with `phronesis update`.
+- `fiona` 2.3.0 (commit 8d5758a): commands for fiona-assistant 2.0.0.
+- `python-tdd` 2.1.0 (review of 2.0.0, `reviews/`): the red rule allows the
+  `ModuleNotFoundError`, `ImportError`, or `AttributeError` of a module,
+  function, or method that does not exist yet (items 1.1.1, 6.1); section 5
+  adds `pytest-cov` to the dev tools and item 2.10.1 says to add it when
+  `--cov` is refused; item 0.1.2 uses a neutral import example; the
+  description adds property-based testing (hypothesis) and coverage so
+  `phronesis search` finds the skill by those words; it declares
+  `builtin.sectionize-markdown>=1.0.0`.
+- `memory` 1.1.0 and its `MEMORIES.md` template are project-neutral: they
+  point to the project's or harness's own memory file, keep the change
+  record in the file's own `version` and `updated`, and no longer mention
+  `wiki/log.md` or `fiona-assistant git save`. `memory` declares
+  `builtin.sectionize-markdown>=1.0.0`, as does `python-tdd`.
+  `sectionize-markdown` 1.2.1 and `specification-writer` get the
+  regenerated template. `fiona` keeps its wiki wording. `MEMORIES.md` is
+  protected on install, so an existing install keeps its old copy.
+- SPEC items 1.5, 6.4, 7.2 and the state sample cite python-tdd item 0.2
+  and use the made-up skill `parser` in message examples, so they cannot
+  go stale.
+- `test_long_descriptions_wrap_indented` pins the wrap width; the suite
+  passes at any terminal width. Tests that install `python-tdd` or `memory`
+  pass `--no-deps`.
 
 ## 0.22.0
 

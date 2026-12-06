@@ -1,9 +1,9 @@
 ---
 name: skill-memories
-version: 1.0.1
+version: 1.1.0
 title: sectionize-markdown Memories
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-06
 type: summary
 ---
 
@@ -33,8 +33,8 @@ type: summary
 What users want from the sectionize-markdown skill, kept across sessions:
 standing preferences, corrections, repeated request patterns, and
 facts a run verified while using this skill. Preferences for the
-whole wiki go to the wiki's `MEMORY.md`. Knowledge from sources goes
-to pages under `wiki/`.
+whole project go to the project's or harness's own memory file.
+Knowledge from sources goes to the project's docs.
 
 ## 1. How to use this file
 
@@ -45,11 +45,11 @@ to pages under `wiki/`.
   context, do not read it again.
 - **1.1.2** Apply every entry that matches the request.
   - **1.1.2.1** An entry overrides a default of the skill and an
-    entry of the wiki's `MEMORY.md`, for work done with this skill
-    only.
-  - **1.1.2.2** An entry never overrides the boundaries in the wiki's
-    `AGENTS.md`; when the two conflict, follow the boundary and ask
-    the user.
+    entry of the project's or harness's own memory file, for work
+    done with this skill only.
+  - **1.1.2.2** An entry never overrides the project's own
+    boundaries (for example its `AGENTS.md`); when the two conflict,
+    follow the boundary and ask the user.
   - **1.1.2.3** An entry never changes a tool contract: a command, a
     flag, or a required frontmatter field.
 - **1.1.3** Every heading and list item is numbered as
@@ -77,10 +77,10 @@ to pages under `wiki/`.
     request.
   - **1.2.2.2** Passwords, tokens, cookies, personal data, or
     anything the user asks to keep out.
-  - **1.2.2.3** Preferences that hold for any wiki work; those go to
-    the wiki's `MEMORY.md`.
-  - **1.2.2.4** Facts the skill or a wiki page already states; cite
-    them instead.
+  - **1.2.2.3** Preferences that hold for any work in the project;
+    those go to the project's or harness's own memory file.
+  - **1.2.2.4** Facts the skill or the project's docs already state;
+    cite them instead.
   - **1.2.2.5** Guesses; only what the user said or a run showed.
 
 ### 1.3 How to write
@@ -95,23 +95,22 @@ to pages under `wiki/`.
   section 4: a header line with the source tag and a short title,
   one child per fact, and a last child with the ref and the date.
 - **1.3.3** Source tags: `user` (the user said it), `run` (a command
-  or tool run showed it), `source` (a file under `raw/` states it),
+  or tool run showed it), `source` (a project file states it),
   joined with `+` when several agree.
 - **1.3.4** The ref says where to check the fact: the user's request
-  and its date, the command and its output line, or a page or raw
-  path.
+  and its date, the command and its output line, or a file path.
 - **1.3.5** Write the entry in the same turn, then tell the user
   which item was added or changed, for example "Saved to sectionize-markdown
   MEMORIES.md item 2.1.1".
 - **1.3.6** Bump `version` (patch for a changed entry, minor for a
   new entry or subsection) and set `updated` in the frontmatter on
   every change.
-- **1.3.7** Append `- YYYY-MM-DD - sectionize-markdown memory: <item id> <title>`
-  to `wiki/log.md`, and bump that file too.
-- **1.3.8** The change lands in the save of the current ingest cycle
-  or housekeeping pass.
-  - **1.3.8.1** With no cycle running, save it on its own with
-    `fiona-assistant git save --description "sectionize-markdown memory: <item id> <title>"`.
+- **1.3.7** The change record lives in this file: the bumped
+  `version` and `updated` of item 1.3.6, plus the entry's own ref
+  and date. There is no separate log.
+- **1.3.8** There is no save step. This file lives in the harness's
+  skill directory, which is not a git repo, so run no commit or save
+  command for it.
 
 An entry looks like this:
 
@@ -135,12 +134,13 @@ An entry looks like this:
   **Promoted YYYY-MM-DD** with the target.
   - **1.4.4.1** A rule for every run of the skill moves into
     [the skill](./SKILL.md).
-  - **1.4.4.2** A preference that turns out to hold for all wiki
-    work moves to the wiki's `MEMORY.md`.
+  - **1.4.4.2** A preference that turns out to hold for all work in
+    the project moves to the project's or harness's own memory file.
 - **1.4.5** Never renumber ids; pages, log lines, and chats may cite
   them.
-- **1.4.6** Git is the memory's history: `git log -p MEMORIES.md` in
-  the skill's folder shows when each entry changed and why.
+- **1.4.6** The frontmatter `version` and `updated` show when this
+  file last changed; each entry's ref child shows when and why that
+  entry was added.
 
 ## 2. Output and wording
 

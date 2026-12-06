@@ -1,9 +1,11 @@
 ---
 name: python-tdd
-version: 2.0.0
+version: 2.1.0
 description: Load for any Python work - writing, changing, fixing, testing, or
   reviewing Python code, tests, or packaging. Test-first, least code, modern
-  tooling (uv, pytest, ruff, type hints).
+  tooling (uv, pytest, ruff, type hints), property-based testing
+  (hypothesis), coverage.
+dependencies: ["builtin.sectionize-markdown>=1.0.0"]
 category: development
 ---
 
@@ -42,7 +44,7 @@ These hold in every file, test code included.
   - **0.1.2** Prefer importing the module over its names:
     `import pathlib`, then `pathlib.Path("/a/b/c")`, not
     `from pathlib import Path`. Use `from` only when the module path
-    is long (`from daedalus.linter import api as linter_api`).
+    is long (`from somepackage.submodule import api as pkg_api`).
   - **0.1.3** No imports inside functions. The only exceptions:
     an optional dependency guarded by `try`/`except ImportError`, a
     platform-specific module behind `if sys.platform == ...`, and
@@ -76,8 +78,13 @@ These hold in every file, test code included.
 
 - **1.1** Red: write one failing test for the smallest next behavior.
   - **1.1.1** Run it and read the failure. It must fail for the
-    expected reason (an assertion about the missing behavior), not an
-    `ImportError`, a typo, or a broken fixture.
+    expected reason: an assertion about the missing behavior, or,
+    when the module, function, or method does not exist yet, the
+    `ModuleNotFoundError`, `ImportError`, or `AttributeError` for
+    that missing thing. A typo, a wrong import path to something
+    that already exists, a broken fixture, or any error unrelated to
+    the behavior under test is not a valid red; fix it and run
+    again.
   - **1.1.2** A test that passes before any code changes tests
     nothing new; fix the test or pick another behavior.
 - **1.2** Green: write the least code that makes it pass.
@@ -132,7 +139,9 @@ These hold in every file, test code included.
   has it.
 - **2.10** Coverage measures gaps, it is not the goal.
   - **2.10.1** Run `pytest --cov --cov-branch` and read the missed
-    lines; each one is an untested behavior or dead code.
+    lines; each one is an untested behavior or dead code. When
+    `--cov` is refused as an unrecognized argument, add the plugin
+    first: `uv add --dev pytest-cov`.
   - **2.10.2** Aim for full branch coverage of the code you changed,
     and respect the project's floor.
 - **2.11** Tests are independent: any order, any subset, no shared
@@ -220,7 +229,8 @@ Defaults for a new project, or where the project has none (rule 0.4).
   dependencies, and the lock file.
   - **5.1.1** `uv init --package <name>` for an installable package
     (src layout), `uv add <pkg>` for runtime dependencies,
-    `uv add --dev <pkg>` for development tools.
+    `uv add --dev <pkg>` for development tools. Start a new project
+    with `uv add --dev pytest pytest-cov ruff mypy pre-commit`.
   - **5.1.2** `uv run pytest` runs in the project environment; commit
     `uv.lock`; CI runs `uv sync --locked`.
   - **5.1.3** A one-file script declares its dependencies inline
@@ -249,7 +259,9 @@ Task: a `BankAccount` with `deposit`, `withdraw`, and `balance`,
 amounts in integer cents.
 
 - **6.1** Red: the first test, run and seen failing with
-  `ModuleNotFoundError` for `bank`, then with the missing method.
+  `ModuleNotFoundError` for `bank`, then with `AttributeError` for
+  the missing method. Both are valid reds under rule 1.1.1: each
+  names the thing that does not exist yet.
 
   ```python
   import bank

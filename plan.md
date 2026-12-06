@@ -934,12 +934,13 @@ Requested by the owner on 2026-12-06. Its own change, released as
 0.23.0. SPEC section 16 is the behavior; this section is the why and
 the order of work.
 
-Status (2026-12-06): implemented in 0.23.0, not committed
-(`src/phronesis/dependencies.py`, `test/test_dependencies.py`, 427 tests
-pass). The owner accepted that a multi-harness install is not undone
-when a later harness is refused (SPEC item 16.5.7). Open: the
-`review_code.md` and `review_ux.md` lint failures, `--json` row schemas
-for `catalog`, `search`, and `list`, and the commit and release.
+Status (2026-12-06): implemented in 0.23.0 and committed in `801d98e`
+(`src/phronesis/dependencies.py`, `test/test_dependencies.py`). The
+owner accepted that a multi-harness install is not undone when a later
+harness is refused (SPEC item 16.5.7). The lint failures of the
+`review_*.md` files were resolved by moving them to `reviews/`. Open:
+the `--json` row schemas for `catalog`, `search`, and `list`, the tag,
+and the release.
 
 - **16.1** Problem: some skills only work well alongside another one.
   `specification-writer` tells the agent to "always apply

@@ -177,7 +177,7 @@ def test_install_needs_one_skill_word(config, capsys):
 
 
 def test_install_writes_skill_and_state(config, capsys):
-    code, out, _ = run(capsys, "install", "python-tdd", "-f")
+    code, out, _ = run(capsys, "install", "--no-deps", "python-tdd", "-f")
     assert code == 0
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md"
     assert target.is_file()
@@ -200,11 +200,11 @@ def test_install_by_id_installs_the_bundled_skill(config, capsys):
 
 
 def test_install_id_and_bare_name_are_the_same_skill(config, capsys):
-    code, _, _ = run(capsys, "install", "memory", "-f")
+    code, _, _ = run(capsys, "install", "--no-deps", "memory", "-f")
     assert code == 0
-    code, out, _ = run(capsys, "install", "builtin.memory", "-f")
+    code, out, _ = run(capsys, "install", "--no-deps", "builtin.memory", "-f")
     assert code == 0
-    assert "memory 1.0.1 is already up to date" in out
+    assert "memory " in out and "is already up to date" in out
 
 
 def test_install_with_explicit_builtin_source_works(config, capsys):
@@ -250,7 +250,7 @@ def test_install_prints_draft_and_confirms(config, capsys, monkeypatch):
         return "y"
 
     monkeypatch.setattr("builtins.input", answer)
-    code, out, err = run(capsys, "install", "python-tdd")
+    code, out, err = run(capsys, "install", "--no-deps", "python-tdd")
     assert code == 0
     assert f"would install python-tdd {TDD_VERSION} (vibe, global)" in out
     assert f"installed python-tdd {TDD_VERSION}" in out
@@ -505,7 +505,7 @@ def test_update_named_skill_only(config, capsys, monkeypatch):
                         "path": str(skills_root / name / "SKILL.md"),
                         "installed": "2026-01-01"})
     state.save(entries, path)
-    code, out, _ = run(capsys, "update", "python-tdd", "-f")
+    code, out, _ = run(capsys, "update", "--no-deps", "python-tdd", "-f")
     assert code == 0
     assert f"updated python-tdd 1.0.0 -> {TDD_VERSION}" in out
     assert "memory" not in out
@@ -533,7 +533,7 @@ def test_update_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
     (skills_root / "python-tdd").mkdir(parents=True)
     old = skills_root / "python-tdd" / "SKILL.md"
     old.write_text("-old one-\n", encoding="utf-8")
-    code, out, err = run(capsys, "update")
+    code, out, err = run(capsys, "update", "--no-deps")
     assert code == 0
     assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
     assert "aborted" in out
@@ -740,11 +740,11 @@ def test_edit_source_editor_that_cannot_launch_exits_two(
 
 
 def test_state_entries_unique_by_scope(config, capsys, tmp_path, monkeypatch):
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "-f")
     work = tmp_path / "work2"
     work.mkdir()
     monkeypatch.chdir(work)
-    run(capsys, "install", "python-tdd", "--project", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "--project", "-f")
     entries = state.load(state.state_path())
     assert sorted(e["scope"] for e in entries) == ["global", "project"]
 
@@ -766,7 +766,7 @@ def test_installed_json_is_plain_json(config, capsys):
 
 def test_uninstall_removes_skill_and_state(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18 prompt
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "-f")
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     code, out, _ = run(capsys, "uninstall", "python-tdd")
     assert code == 0
@@ -780,7 +780,7 @@ def test_uninstall_project_scoped(config, capsys, tmp_path, monkeypatch):
     work.mkdir()
     monkeypatch.chdir(work)
     monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18
-    run(capsys, "install", "python-tdd", "--project", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "--project", "-f")
     code, _, _ = run(capsys, "uninstall", "python-tdd", "--project")
     assert code == 0
     assert not (work / ".vibe" / "skills" / "python-tdd").exists()
@@ -892,7 +892,7 @@ def test_update_adds_a_missing_memory_file(config, capsys):
 def test_uninstall_keeps_protected_files_by_default(config, capsys,
                                                     monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "-f")
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     memories = target / "MEMORIES.md"
     code, out, err = run(capsys, "uninstall", "python-tdd")
@@ -921,7 +921,7 @@ def test_uninstall_prompt_eof_keeps_protected_files(config, capsys,
 def test_uninstall_overwrite_answer_wipes_protected_files(config, capsys,
                                                           monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "o")
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "-f")
     target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
     code, _out, _ = run(capsys, "uninstall", "python-tdd")
     assert code == 0
@@ -1207,10 +1207,10 @@ def test_list_one_entry_when_one_harness_is_untracked(config, capsys):
 
 def test_up_to_date_install_on_disk_is_recorded(config, capsys):
     # a copy already in place with no state entry, as after a manual copy
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "python-tdd", "-f")
     claude = config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
     shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "python-tdd", claude)
-    code, out, _ = run(capsys, "install", "python-tdd", "-f", "--harness", "claude-code")
+    code, out, _ = run(capsys, "install", "--no-deps", "python-tdd", "-f", "--harness", "claude-code")
     assert code == 0
     assert "already up to date (claude-code, global)" in out
     recorded = [entry for entry in state.load(state.state_path())

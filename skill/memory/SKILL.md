@@ -3,9 +3,10 @@ name: memory
 category: productivity
 description: Give a skill its own memory, a MEMORIES.md beside its SKILL.md.
 author: nvaldez
-version: 1.0.1
+version: 1.1.0
+dependencies: ["builtin.sectionize-markdown>=1.0.0"]
 created: 2026-10-15
-updated: 2026-10-21
+updated: 2026-12-06
 ---
 
 # Skill Memory
@@ -21,8 +22,9 @@ updated: 2026-10-21
 
 A skill with memory keeps what its users want from that skill across
 sessions, in a `MEMORIES.md` file beside its `SKILL.md`. The blank
-file to copy is [MEMORIES](./MEMORIES.md). The wiki-wide memory is
-`MEMORY`; this skill does not replace it.
+file to copy is [MEMORIES](./MEMORIES.md). The project's or
+harness's own memory file stays as it is; this skill does not replace
+it.
 
 Every heading and list item is numbered as
 [sectionize-markdown](../sectionize-markdown/SKILL.md)
@@ -39,15 +41,17 @@ describes. Cite a rule as `memory skill item 2.3`.
   - **1.2.4** Facts a run verified about the skill's inputs, hosts,
     and tools.
 - **1.3** It does not hold:
-  - **1.3.1** Knowledge from sources; that is a page under `wiki/`.
-  - **1.3.2** Preferences for the whole wiki; those go to
-    `MEMORY`.
+  - **1.3.1** Knowledge from sources; that belongs in the project's
+    docs.
+  - **1.3.2** Preferences for the whole project; those go to the
+    project's or harness's own memory file.
   - **1.3.3** Passwords, tokens, cookies, or personal data.
 - **1.4** Precedence, from strongest to weakest:
-  - **1.4.1** The boundaries in `AGENTS` and tool
-    contracts (commands, flags, required frontmatter).
+  - **1.4.1** The project's own boundaries (for example its
+    `AGENTS.md`) and tool contracts (commands, flags, required
+    frontmatter).
   - **1.4.2** The skill's `MEMORIES.md`, for work done with that skill.
-  - **1.4.3** The wiki's `MEMORY.md`.
+  - **1.4.3** The project's or harness's own memory file.
   - **1.4.4** The defaults in the skill's `SKILL.md`.
 
 ## 2. Give a skill memory
@@ -55,10 +59,9 @@ describes. Cite a rule as `memory skill item 2.3`.
 - **2.1** Give a skill memory when the user asks for a skill with
   memory, or when the same correction to one skill comes a second
   time.
-- **2.2** A new skill lives under `utils/skills_local/<skill>/`. A
-  skill shipped under `utils/skills/` can also get a memory; the
-  template never ships a `MEMORIES.md` for it, so an update leaves the
-  file alone.
+- **2.2** A skill lives in the folder its harness keeps skills in.
+  A skill installed by phronesis can also get a memory: its
+  `MEMORIES.md` is protected, so an update leaves the file alone.
 - **2.3** Copy [MEMORIES](./MEMORIES.md) to
   `<skill-folder>/MEMORIES.md`. Never edit the template copy in this
   folder.
@@ -70,9 +73,9 @@ describes. Cite a rule as `memory skill item 2.3`.
     the skill, or keep them. Leave section 1 as it is.
 - **2.5** Add the memory section of section 3 to the skill's
   `SKILL.md` and bump that file's `version`.
-- **2.6** Append `- YYYY-MM-DD - memory: <skill> gets MEMORIES.md` to
-  `wiki/log.md`, then save with
-  `fiona-assistant git save --description "memory: <skill> gets MEMORIES.md"`.
+- **2.6** The change record is the copy's own `version` and `updated`
+  (item 2.4.1). Write no log line and run no save command: the file
+  lives in the harness's skill directory, which is not a git repo.
 
 ## 3. Wire it into the skill
 
@@ -102,8 +105,9 @@ describes. Cite a rule as `memory skill item 2.3`.
 - **4.2** Pick the narrowest memory that covers the fact:
   - **4.2.1** It only matters while one skill runs: that skill's
     `MEMORIES.md`.
-  - **4.2.2** It matters for any wiki work: `MEMORY.md`.
+  - **4.2.2** It matters for any work in the project: the project's
+    or harness's own memory file.
   - **4.2.3** When unsure, ask the user which one.
 - **4.3** When a request uses a skill that has no memory and a
-  memory comes up, write it to `MEMORY.md` and suggest giving the
-  skill one (section 2).
+  memory comes up, write it to the project's or harness's own memory
+  file and suggest giving the skill one (section 2).

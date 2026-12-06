@@ -57,6 +57,7 @@ def test_table_bare_name_id_cell(monkeypatch):
 
 def test_long_descriptions_wrap_indented(monkeypatch):
     forces_plain(monkeypatch)
+    monkeypatch.setattr(fmt, "wrap_width", lambda: 80)
     long_text = " ".join(["word"] * 60)
     out = fmt.format_list("Phronesis Version: 0.1.0", [FakeSkill(long_text)])
     description_lines = [line for line in out.splitlines() if line.startswith(" " * 8)]

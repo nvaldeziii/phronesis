@@ -10,6 +10,11 @@ from phronesis import cli, dependencies, formatting, harnesses, registry, source
 PLAIN = "---\nname: {name}\nversion: {version}\ndescription: The {name} skill\n" \
         "category: testing\n{deps}---\n# {name}\n"
 
+README_ROWS = ("| Skill | Version | Category | Purpose |\n| --- | --- | --- | --- |\n"
+               "| [one](https://x/one/SKILL.md) | 1.0.0 | testing | The one skill |\n"
+               "| [ghost](https://x/ghost/SKILL.md) | 9.9.9 | testing | Not bundled |\n")
+SAMPLE_ROW = "one   builtin.one  {version}    testing  builtin\n"
+
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
@@ -424,7 +429,9 @@ def test_catalog_search_and_show_print_requires_for_two_dependencies(world, caps
         assert "        requires: acme.mid>=1.0.0, builtin.memory" in out.splitlines()
     code, out, _err = run(capsys, "show", "top")
     lines = out.splitlines()
-    assert lines[-2] == "also installs: builtin.memory, acme.base, acme.mid (skip with --no-deps)"
+    # bundled memory itself requires builtin.sectionize-markdown, which comes first
+    assert lines[-2] == ("also installs: builtin.sectionize-markdown, builtin.memory, "
+                         "acme.base, acme.mid (skip with --no-deps)")
     assert lines[-1] == "install: phronesis install acme.top"
     code, out, _err = run(capsys, "show", "base")
     assert "requires:" not in out and "also installs" not in out
@@ -526,3 +533,50 @@ def test_autotest_builtin_feed_checks_bundled_dependencies(monkeypatch, tmp_path
             PLAIN.format(name="one", version="1.0.0", deps=f"dependencies: {bad}\n"),
             encoding="utf-8")
         assert autotest.check_builtin_feed() >= 1
+
+
+def load_autotest():
+    spec = importlib.util.spec_from_file_location(
+        "autotest", pathlib.Path(__file__).resolve().parent.parent / "autotest.py")
+    autotest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(autotest)
+    return autotest
+
+
+def test_doc_version_problems_pass_when_rows_match():
+    autotest = load_autotest()
+    spec = "text\n" + SAMPLE_ROW.format(version="1.0.0")
+    assert autotest.doc_version_problems({"one": "1.0.0"}, README_ROWS, spec) == []
+
+
+def test_doc_version_problems_flag_a_stale_readme_row():
+    autotest = load_autotest()
+    problems = autotest.doc_version_problems({"one": "1.1.0"}, README_ROWS, "")
+    assert len(problems) == 1 and "README" in problems[0] and "1.0.0" in problems[0]
+
+
+def test_doc_version_problems_flag_a_stale_sample_row():
+    autotest = load_autotest()
+    problems = autotest.doc_version_problems(
+        {"one": "2.0.0"}, "", "x\n" + SAMPLE_ROW.format(version="1.0.0"))
+    assert len(problems) == 1 and "SPEC" in problems[0] and "2.0.0" in problems[0]
+
+
+def test_builtin_feed_gate_reads_readme_and_spec_beside_the_skills(
+        monkeypatch, tmp_path, caplog):
+    autotest = load_autotest()
+    skills = tmp_path / "skill"
+    (skills / "one").mkdir(parents=True)
+    (skills / "one" / "SKILL.md").write_text(
+        PLAIN.format(name="one", version="1.0.0", deps=""), encoding="utf-8")
+    (skills / "one" / "MEMORIES.md").write_text("m", encoding="utf-8")
+    row = {"id": "builtin.one", "name": "one", "description": "The one skill",
+           "category": "testing", "install": {"type": "local", "path": "one"},
+           "files": ["SKILL.md", {"pattern": "MEMORIES.md", "protected": True}]}
+    (skills / "builtin.json").write_text(
+        json.dumps({"source": "builtin", "skills": [row]}), encoding="utf-8")
+    monkeypatch.setattr(autotest, "SKILL_ROOT", skills)
+    (tmp_path / "README.md").write_text(README_ROWS, encoding="utf-8")
+    assert autotest.check_builtin_feed() == 0
+    (tmp_path / "SPEC.md").write_text(SAMPLE_ROW.format(version="0.1.0"), encoding="utf-8")
+    assert autotest.check_builtin_feed() == 1

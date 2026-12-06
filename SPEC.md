@@ -72,7 +72,7 @@ phronesis --init              register tab completion (section 13)
   skills. Adding a harness adds one class and one registry entry; no
   other file changes.
 - **1.5** The software may crash on bad input; no broad except hiding
-  defects (python-tdd skill item 0). The one dependency policy: reuse
+  defects (python-tdd skill item 0.2). The one dependency policy: reuse
   first (daedalus SPEC item 1.5); today the dependencies are PyYAML
   (front matter) and argcomplete (completion, guarded import).
 
@@ -193,8 +193,8 @@ Phronesis Version: 0.7.0
 
 skill        id                 version  category     source
 -----------  -----------------  -------  -----------  -------
-python-tdd   builtin.python-tdd  2.0.0    development  builtin
-        Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints).
+python-tdd   builtin.python-tdd  2.1.0    development  builtin
+        Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage.
 ```
 
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
@@ -458,9 +458,10 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   records the entry (section 8).
 - **6.4** Success prints one line to stdout per planned skill: for a
   new plan
-  `installed python-tdd 1.2.0 (vibe, global) -> /home/me/.vibe/skills/python-tdd/SKILL.md`,
+  `installed parser 1.2.0 (vibe, global) -> /home/me/.vibe/skills/parser/SKILL.md`
+  (`parser` is an illustrative skill, as in every message example),
   for the update path the SPEC item 7.2 line
-  `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`.
+  `updated parser 1.0.0 -> 1.2.0 (vibe, global)`.
 - **6.5** A skill that is not bundled exits 2 with close matches
   (SPEC item 3.5).
 - **6.6** `phronesis uninstall <skill>` removes the harness
@@ -570,7 +571,7 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   `-f` / `--force` skips the prompt; the draft is still printed).
 - **7.2** After confirmation, per entry: copy the bundled directory
   over the recorded path, print
-  `updated python-tdd 1.0.0 -> 1.2.0 (vibe, global)`, and record the
+  `updated parser 1.0.0 -> 1.2.0 (vibe, global)`, and record the
   new version in the state.
 - **7.3** Entries whose local file is missing are reinstalled the same
   way, so `phronesis update` also repairs a broken tree.
@@ -624,13 +625,13 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
 {
   "skills": [
     {
-      "name": "python-tdd",
+      "name": "parser",
       "version": "1.2.0",
       "harness": "vibe",
       "scope": "global",
-      "path": "/home/me/.vibe/skills/python-tdd/SKILL.md",
+      "path": "/home/me/.vibe/skills/parser/SKILL.md",
       "source": "builtin",
-      "id": "builtin.python-tdd",
+      "id": "builtin.parser",
       "protected": ["MEMORIES.md"],
       "dependencies": [],
       "installed": "2026-11-19"
@@ -660,6 +661,13 @@ python-tdd   builtin.python-tdd  2.0.0    development  builtin
   when a skill directory lacks `MEMORIES.md` (SPEC item 4.7).
   `builtin_feed` also checks the bundled `dependencies` (SPEC item
   16.10).
+  - **9.3.1** `builtin_feed` also fails when a version shown in the
+    docs differs from that skill's `SKILL.md` front matter: the
+    Version column of the README's bundled-skills table, and the
+    version cell of any README or SPEC sample table row that names a
+    bundled skill (`<name>  builtin.<name>  <version>`). Message
+    examples use a made-up skill such as `parser`, so they cannot go
+    stale.
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 90 percent in
   total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).

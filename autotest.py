@@ -39,6 +39,9 @@ SKIP_DIRS = frozenset({
 CRLF_SUFFIXES = (".bat",)
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 CATEGORY = re.compile(r"^[a-z][a-z0-9-]*$")
+README_ROW = re.compile(r"^\| \[(?P<name>[^\]]+)\]\([^)]*\) \| (?P<version>[^ |]+) \|")
+SAMPLE_ROW = re.compile(r"^\s*(?P<name>[\w-]+)\s+builtin\.(?P=name)\s+"
+                        r"(?P<version>\d+\.\d+\.\d+)\b")
 PRIVATE_KEY = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 FRONTMATTER_KEYS = ("name", "version", "description", "category")
 MAX_FILE_SIZE = 2_000_000
@@ -202,6 +205,24 @@ def dependency_problems(front: dict, name: str, feed_rows: dict) -> list[str]:
     return problems
 
 
+def doc_version_problems(versions: dict[str, str], readme: str, spec: str) -> list[str]:
+    """Doc rows whose version differs from the skill's front matter (SPEC 9.3.1).
+
+    Checks the README bundled-skills table and the sample table rows of the
+    README and SPEC that name a bundled skill; other rows are ignored.
+    """
+    problems = []
+    for label, text in (("README", readme), ("SPEC", spec)):
+        for line in text.splitlines():
+            match = SAMPLE_ROW.match(line)
+            if label == "README":
+                match = match or README_ROW.match(line)
+            if match and versions.get(match["name"], match["version"]) != match["version"]:
+                problems.append(f"{label} shows {match['name']} {match['version']}, "
+                                f"the SKILL.md says {versions[match['name']]}")
+    return problems
+
+
 def check_builtin_feed() -> int:
     """The packaged builtin feed matches the bundle exactly (SPEC 14.7)."""
     if not SKILL_ROOT.is_dir():
@@ -231,6 +252,11 @@ def check_builtin_feed() -> int:
                          feed_path, entry["name"])
             return 1
     errors = 0
+    versions = {}
+    docs = {}
+    for label in ("README", "SPEC"):
+        doc = SKILL_ROOT.parent / f"{label}.md"
+        docs[label] = doc.read_text(encoding="utf-8") if doc.is_file() else ""
     disks = sorted(path.parent for path in SKILL_ROOT.glob("*/SKILL.md"))
     disk_names = {d.name for d in disks}
     for name in sorted(set(by_name) | disk_names):
@@ -246,6 +272,7 @@ def check_builtin_feed() -> int:
             logger.error(" [FAIL] builtin_feed: feed row %s has no skill", name)
             errors += 1
             continue
+        versions[name] = str(front["version"])
         install = entry.get("install")
         problems = []
         if "version" in entry:
@@ -282,6 +309,9 @@ def check_builtin_feed() -> int:
         for problem in problems:
             logger.error(" [FAIL] builtin_feed %s: %s", name, problem)
             errors += 1
+    for problem in doc_version_problems(versions, docs["README"], docs["SPEC"]):
+        logger.error(" [FAIL] builtin_feed: %s", problem)
+        errors += 1
     return errors
 
 

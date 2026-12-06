@@ -1,12 +1,12 @@
 ---
 name: sectionize-markdown
-version: 1.2.0
+version: 1.2.1
 title: How to sectionize a markdown file
 description: Number every heading and list item of a markdown file so each
   rule, step, or fact has a stable id to cite.
 category: documentation
 created: '2026-10-14'
-updated: '2026-11-19'
+updated: '2026-12-06'
 confidence: high
 llm:
   - model: Claude Opus 5.5
