@@ -222,6 +222,6 @@ single `SKILL.md`, and `python autotest.py` green before you commit.
 
 ## License
 
-[MIT](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/LICENSE)
+[MIT](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/LICENSE)
 
-[contributing]: https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/master/CONTRIBUTING.md
+[contributing]: https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/CONTRIBUTING.md
