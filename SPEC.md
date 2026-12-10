@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.23.0
+version: 0.24.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -1174,8 +1174,9 @@ implemented and tested.
   id to its new id). The 0.20 table holds
   `nolivaldez` to `phronesis`, the `linux-server-hardening` repository
   to the phronesis-skills ref, and `nolivaldez.linux-server-hardening`
-  to `phronesis.linux-server-hardening`. Each entry stays for at least
-  two minor releases; removing one is a CHANGELOG entry.
+  to `phronesis.linux-server-hardening`. The 0.26 table adds
+  `builtin.fiona` to `phronesis.fiona` (item 14.12.4). Each entry stays
+  for at least two minor releases; removing one is a CHANGELOG entry.
   - **14.12.1** `sources.json` rows. When `registered()` reads a row
     whose `ref` is a key of `RETIRED_REFS`, it replaces the row with
     `{"name": "phronesis", "ref": <phronesis-skills ref>}` in the same
@@ -1210,6 +1211,26 @@ implemented and tested.
     note `phronesis: source '<old>' is now '<new>'`. `import` maps each
     lock row's `id` and `source` through the tables before it resolves
     the row; the commit check of SPEC item 15.11 still applies.
+  - **14.12.4** A moved id whose new id has another source prefix (the
+    part before the first `.`) also moves the row's `source` to that
+    prefix: an `installed.json` row `builtin.fiona` from source
+    `builtin` becomes `phronesis.fiona` from source `phronesis`. The
+    printed line is the id form of item 14.12.2. The row then updates
+    from the `phronesis` source like any other installed row.
+    - **14.12.4.1** The fiona skill left the wheel in 0.26.0 at the
+      owner's request (2026-12-10: "move the fiona skill ... it should
+      not be builtin"). It lives in the fiona-assistant repository,
+      beside the CLI it describes. The phronesis-skills feed lists it as
+      `phronesis.fiona` with an `install.url` that points there (item
+      14.2.2.3). The bundled skills are code-architect, code-developer,
+      memory, python-tdd, sectionize-markdown, and specification-writer.
+    - **14.12.4.2** `phronesis install builtin.fiona` resolves through item
+      14.12.3 to `phronesis.fiona` with the moved-id note. A bare `fiona`
+      matches `phronesis.fiona` by name, like any skill name, and prints
+      no note.
+    - **14.12.4.3** The installed files are not touched by the
+      migration. The next `phronesis update` replaces them only if the
+      pinned release differs, and it shows the draft first.
 
 ## 15. Caches, locks, and limits
 

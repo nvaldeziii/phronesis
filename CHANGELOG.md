@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.25.0
+version: 0.26.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,20 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.26.0
+
+### Changed
+
+- The `fiona` skill left the wheel. It now lives in the
+  fiona-assistant repository, beside the CLI it describes, and the
+  phronesis-skills feed lists it as `phronesis.fiona`. An installed
+  `builtin.fiona` migrates to `phronesis.fiona` with source
+  `phronesis` on the next run, and `builtin.fiona` typed to
+  `install` resolves to the new id with a note. `phronesis update`
+  then tracks the new source; this needs network access, as any git
+  source does. The installed files are not touched by the migration.
+- The README links to the bundled skills point at the `main` branch.
 
 ## 0.25.0
 

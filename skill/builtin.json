@@ -36,23 +36,6 @@
       ]
     },
     {
-      "id": "builtin.fiona",
-      "name": "fiona",
-      "description": "Operate an llm-wiki with the fiona-assistant CLI.",
-      "category": "productivity",
-      "install": {
-        "type": "local",
-        "path": "fiona"
-      },
-      "files": [
-        "*.md",
-        {
-          "pattern": "MEMORIES.md",
-          "protected": true
-        }
-      ]
-    },
-    {
       "id": "builtin.memory",
       "name": "memory",
       "description": "Give a skill its own memory, a MEMORIES.md beside its SKILL.md.",

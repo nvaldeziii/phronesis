@@ -64,6 +64,7 @@ RETIRED_REFS = {
 RETIRED_SOURCES = {"nolivaldez": PHRONESIS_NAME}
 MOVED_IDS = {
     "nolivaldez.linux-server-hardening": "phronesis.linux-server-hardening",
+    "builtin.fiona": "phronesis.fiona",
 }
 
 
@@ -690,7 +691,11 @@ def migrated_row(row: dict) -> dict:
     """A tracked row or lock row with its retired id and source mapped (SPEC 14.12)."""
     out = dict(row)
     if out.get("id") in MOVED_IDS:
+        old_prefix = out["id"].partition(".")[0]
         out["id"] = MOVED_IDS[out["id"]]
+        new_prefix = out["id"].partition(".")[0]
+        if new_prefix != old_prefix and out.get("source") == old_prefix:
+            out["source"] = new_prefix  # the id moved to another source (14.12.4)
     if out.get("source") in RETIRED_SOURCES:
         out["source"] = RETIRED_SOURCES[out["source"]]
     return out

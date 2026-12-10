@@ -59,7 +59,7 @@ def test_catalog_lists_every_skill(config, capsys):
     assert "python-tdd" in out and TDD_VERSION in out and "development" in out
     assert "builtin" in out and "requires" in out  # no source column (SPEC 3.3.2)
     assert "builtin.python-tdd" in out  # the id column (SPEC item 3.3.3)
-    assert "fiona" in out
+    assert "memory" in out
 
 
 def test_version_flag(config, capsys):
@@ -97,20 +97,20 @@ def test_old_flag_forms_exit_two(config, capsys):
 def test_search_without_pattern_lists_all(config, capsys):
     code, out, _ = run(capsys, "search")
     assert code == 0
-    assert "python-tdd" in out and "fiona" in out and "builtin" in out
+    assert "python-tdd" in out and "memory" in out and "builtin" in out
 
 
 def test_search_matches_name_case_insensitive(config, capsys):
     code, out, _ = run(capsys, "search", "PYTHON")
     assert code == 0
     assert "python-tdd" in out
-    assert "fiona" not in out
+    assert "memory" not in out
 
 
 def test_search_matches_description_text(config, capsys):
-    code, out, _ = run(capsys, "search", "llm-wiki")
+    code, out, _ = run(capsys, "search", "beside its SKILL")
     assert code == 0
-    assert "fiona" in out
+    assert "memory" in out
 
 
 def test_search_matches_the_id_text(config, capsys):
@@ -118,7 +118,7 @@ def test_search_matches_the_id_text(config, capsys):
     assert code == 0
     assert "python-tdd" in out
     assert "builtin.python-tdd" in out
-    assert "fiona" not in out
+    assert "memory" not in out
 
 
 def test_search_regex_over_category(config, capsys):
@@ -675,11 +675,11 @@ def test_list_of_untracked_project_scope(config, capsys, tmp_path,
     work = tmp_path / "work"
     (work / ".vibe" / "skills").mkdir(parents=True)
     monkeypatch.chdir(work)
-    shutil.copytree(registry.load_skills()["fiona"].source_dir,
-                    work / ".vibe" / "skills" / "fiona")
+    shutil.copytree(registry.load_skills()["memory"].source_dir,
+                    work / ".vibe" / "skills" / "memory")
     code, out, _ = run(capsys, "list")
     assert code == 0
-    assert "fiona" in out and "untracked" in out
+    assert "memory" in out and "untracked" in out
 
 
 # --- source add / source edit (SPEC items 3.1.2, 14.6, 14.8)

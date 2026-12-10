@@ -141,7 +141,11 @@ def migrate(path: pathlib.Path, moved_ids: dict[str, str],
         for entry in entries:
             before = (entry.get("id"), entry.get("source"))
             if entry.get("id") in moved_ids:
+                old_prefix = entry["id"].partition(".")[0]
                 entry["id"] = moved_ids[entry["id"]]
+                new_prefix = entry["id"].partition(".")[0]
+                if new_prefix != old_prefix and entry.get("source") == old_prefix:
+                    entry["source"] = new_prefix  # SPEC item 14.12.4
             if entry.get("source") in retired_sources:
                 entry["source"] = retired_sources[entry["source"]]
             if (entry.get("id"), entry.get("source")) == before:

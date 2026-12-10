@@ -18,6 +18,13 @@ NEW_ID = "phronesis.linux-server-hardening"
 SKILL_MD = ("---\nname: linux-server-hardening\nversion: 1.2.0\n"
             "description: Harden a Linux server.\ncategory: security\n---\n"
             "# Linux Server Hardening\nUse it.\n")
+FIONA_ROW = {
+    "name": "fiona", "id": "builtin.fiona", "version": "2.2.0",
+    "source": "builtin", "harness": "vibe", "scope": "global",
+    "path": "/x/fiona/SKILL.md", "files": ["SKILL.md", "MEMORIES.md"],
+    "content_sha256": "abc", "protected": ["MEMORIES.md"],
+    "installed": "2026-12-01T00:00:00",
+}
 MEMORIES = "# memories\n- a note\n"
 
 
@@ -301,3 +308,63 @@ def test_import_first_after_upgrade_migrates_the_old_install(config, capsys,
     assert "cannot hold two ids" not in err
     assert all(row["id"] == NEW_ID and row["source"] == "phronesis"
                for row in state.load(state.state_path()))
+
+
+# --- a moved id with another source prefix moves the source too (14.12.4)
+
+
+
+
+def test_moved_id_with_another_prefix_moves_the_source():
+    """builtin.fiona from builtin becomes phronesis.fiona from phronesis."""
+    out = sources.migrated_row(FIONA_ROW)
+    assert out["id"] == "phronesis.fiona" and out["source"] == "phronesis"
+    for key, value in FIONA_ROW.items():
+        if key not in ("id", "source"):
+            assert out[key] == value
+
+
+def test_moved_id_leaves_an_unrelated_source_alone():
+    """nolivaldez.x -> phronesis.x changes the prefix; a custom source stays."""
+    assert sources.migrated_row({"id": OLD_ID, "source": "x"})["source"] == "x"
+
+
+def test_fiona_words_resolve_to_the_phronesis_entry(config, capsys,
+                                                    monkeypatch, tmp_path):
+    (tmp_path / "fiona").mkdir()
+    (tmp_path / "fiona" / "SKILL.md").write_text(
+        "---\nname: fiona\nversion: 2.3.0\ndescription: d\n"
+        "category: productivity\n---\n# f\n", encoding="utf-8")
+    text = json.dumps({"source": "phronesis", "skills": [{
+        "id": "phronesis.fiona", "name": "fiona", "description": "d",
+        "category": "productivity", "files": ["*.md"],
+        "install": {"type": "local", "path": "fiona"}}]})
+    monkeypatch.setattr(sources, "feed_text",
+                        lambda ref, environ=None, **kw: (text, tmp_path))
+    write_rows([{"name": "phronesis", "ref": NEW_REF}])
+    feeds = sources.load_feeds()
+    assert sources.resolve(feeds, "fiona").id == "phronesis.fiona"
+    assert capsys.readouterr().err == ""
+    assert sources.resolve(feeds, "builtin.fiona").id == "phronesis.fiona"
+    assert "id 'builtin.fiona' moved to 'phronesis.fiona'" in capsys.readouterr().err
+
+
+def test_installed_fiona_row_migrates_on_disk_once(config, capsys):
+    """builtin.fiona moves to phronesis.fiona and source phronesis (14.12.4)."""
+    state_file = state.state_path()
+    state_file.parent.mkdir(parents=True)
+    state.save([dict(FIONA_ROW)], state_file)
+    cli._migrate_installed()
+    err = capsys.readouterr().err
+    assert err.count("moved from builtin.fiona to phronesis.fiona") == 1
+    assert ("phronesis: fiona (vibe, global) moved from builtin.fiona "
+            "to phronesis.fiona") in err
+    row = state.load(state_file)[0]
+    assert (row["id"], row["source"]) == ("phronesis.fiona", "phronesis")
+    for key, value in FIONA_ROW.items():
+        if key not in ("id", "source"):
+            assert row[key] == value
+    os.utime(state_file, (1_000_000_000, 1_000_000_000))
+    cli._migrate_installed()
+    assert capsys.readouterr().err == ""
+    assert state_file.stat().st_mtime == 1_000_000_000
