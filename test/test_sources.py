@@ -335,16 +335,16 @@ def make_repo(path: pathlib.Path, version: str, source: str = "acme",
 def test_git_repo_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
     # SPEC item 14.1.2: a bare repository ref resolves the
     # conventional phronesis_feed.json at its root
-    make_repo(tmp_path / "hardening.git", "3.0.0", source="nolivaldez",
+    make_repo(tmp_path / "hardening.git", "3.0.0", source="oldsource",
               name="hardening")
     ref = (tmp_path / "hardening.git").as_uri()
 
     code, out, err = _run(cli, capsys, "source", "add", ref)
     assert code == 0, err
-    assert "added source nolivaldez" in out
+    assert "added source oldsource" in out
     code, out, _ = _run(cli, capsys, "catalog")
-    assert "nolivaldez.hardening" in out
-    code, out, err = _run(cli, capsys, "install", "nolivaldez.hardening", "-f")
+    assert "oldsource.hardening" in out
+    code, out, err = _run(cli, capsys, "install", "oldsource.hardening", "-f")
     assert code == 0, err
     assert "installed hardening 3.0.0" in out  # no tags: default branch
 
@@ -352,7 +352,7 @@ def test_git_repo_ref_resolves_phronesis_feed_json(config, tmp_path, capsys):
 def test_git_install_ref_defaults_to_latest_roller(config, tmp_path, capsys):
     # SPEC item 14.2.2.3: latest beats stable beats the branch
     src = tmp_path / "hardening.git"
-    make_repo(src, "1.0.0", source="nolivaldez", name="hardening")
+    make_repo(src, "1.0.0", source="oldsource", name="hardening")
     subprocess.run(["git", "-C", str(src), "tag", "stable"], check=True)
     skill = src / "SKILL.md"
     skill.write_text(SKILL_MD.format(name="hardening", version="9.9.9",
@@ -371,7 +371,7 @@ def test_git_install_ref_defaults_to_latest_roller(config, tmp_path, capsys):
                     "-c", "user.email=t@e", "commit", "-q", "-m", "three"],
                    check=True)
 
-    register(config, "nolivaldez", str(src))
+    register(config, "oldsource", str(src))
     code, out, err = _run(cli, capsys, "install", "hardening", "-f")
     assert code == 0, err
     assert "installed hardening 9.9.9" in out  # the latest roller tag

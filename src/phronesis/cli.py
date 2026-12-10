@@ -269,7 +269,7 @@ def _migrate_installed() -> None:
 def resolve_entry(word: str, feeds: list[sources.Feed],
                   source: str | None = None) -> sources.Entry:
     """A catalog entry for a word; UsageError with close matches (3.5, 3.11)."""
-    if source in sources.RETIRED_SOURCES:  # --source nolivaldez (SPEC 14.12.3)
+    if source in sources.RETIRED_SOURCES:  # --source <retired name> (SPEC 14.12.3)
         new = sources.RETIRED_SOURCES[source]
         print(f"phronesis: source {source!r} is now {new!r}", file=sys.stderr)
         source = new

@@ -11,13 +11,13 @@ import pytest
 
 from phronesis import cli, harnesses, sources, state
 
-OLD_REF = "https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git"
+OLD_REF = "https://git.example/old.git"
 NEW_REF = sources.PHRONESIS_SKILLS_REF
-OLD_ID = "nolivaldez.linux-server-hardening"
-NEW_ID = "phronesis.linux-server-hardening"
-SKILL_MD = ("---\nname: linux-server-hardening\nversion: 1.2.0\n"
+OLD_ID = "oldsource.sample-skill"
+NEW_ID = "phronesis.sample-skill"
+SKILL_MD = ("---\nname: sample-skill\nversion: 1.2.0\n"
             "description: Harden a Linux server.\ncategory: security\n---\n"
-            "# Linux Server Hardening\nUse it.\n")
+            "# Sample Skill\nUse it.\n")
 FIONA_ROW = {
     "name": "fiona", "id": "builtin.fiona", "version": "2.2.0",
     "source": "builtin", "harness": "vibe", "scope": "global",
@@ -26,6 +26,16 @@ FIONA_ROW = {
     "installed": "2026-12-01T00:00:00",
 }
 MEMORIES = "# memories\n- a note\n"
+
+
+@pytest.fixture(autouse=True)
+def made_up_tables(monkeypatch):
+    """Patch the migration tables with made-up values (SPEC item 14.12.0)."""
+    monkeypatch.setattr(sources, "RETIRED_REFS", {OLD_REF: NEW_REF})
+    monkeypatch.setattr(sources, "RETIRED_SOURCES",
+                        {"oldsource": sources.PHRONESIS_NAME})
+    monkeypatch.setattr(sources, "MOVED_IDS", {
+        OLD_ID: NEW_ID, "builtin.fiona": "phronesis.fiona"})
 
 
 @pytest.fixture
@@ -62,7 +72,7 @@ def run(capsys, *argv):
 
 def make_skill_tree(root: pathlib.Path) -> pathlib.Path:
     """A local skill folder with the two files of the real skill."""
-    skill = root / "linux-server-hardening"
+    skill = root / "sample-skill"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(SKILL_MD, encoding="utf-8")
     (skill / "MEMORIES.md").write_text(MEMORIES, encoding="utf-8")
@@ -72,8 +82,8 @@ def make_skill_tree(root: pathlib.Path) -> pathlib.Path:
 def feed_for(source: str, skill_dir: pathlib.Path) -> str:
     """A feed text that holds the skill as a local install."""
     return json.dumps({"source": source, "skills": [{
-        "id": f"{source}.linux-server-hardening",
-        "name": "linux-server-hardening",
+        "id": f"{source}.sample-skill",
+        "name": "sample-skill",
         "description": "Harden a Linux server.",
         "category": "security",
         "files": ["*.md", {"pattern": "MEMORIES.md", "protected": True}],
@@ -98,13 +108,13 @@ def stub_feeds(monkeypatch, texts: dict[str, str]) -> None:
 
 def test_retired_row_becomes_phronesis_and_warns_once(config, capsys):
     write_rows([{"name": "builtin", "ref": "builtin://"},
-                {"name": "nolivaldez", "ref": OLD_REF}])
+                {"name": "oldsource", "ref": OLD_REF}])
     rows = sources.registered()
     assert rows == [{"name": "builtin", "ref": "builtin://"},
                     {"name": "phronesis", "ref": NEW_REF}]
     err = capsys.readouterr().err
     assert err.count("sources.json updated") == 1
-    assert ("phronesis: source 'nolivaldez' is now the default 'phronesis' "
+    assert ("phronesis: source 'oldsource' is now the default 'phronesis' "
             "source; sources.json updated") in err
     assert read_rows() == rows
 
@@ -114,9 +124,20 @@ def test_retired_row_becomes_phronesis_and_warns_once(config, capsys):
     assert sources_file().read_text(encoding="utf-8") == before
 
 
+def test_message_names_the_retired_row_from_the_table(config, capsys,
+                                                      monkeypatch):
+    monkeypatch.setattr(sources, "RETIRED_REFS",
+                        {"https://git.example/other.git": NEW_REF})
+    write_rows([{"name": "othername",
+                 "ref": "https://git.example/other.git"}])
+    sources.registered()
+    assert ("phronesis: source 'othername' is now the default 'phronesis' "
+            "source; sources.json updated") in capsys.readouterr().err
+
+
 def test_other_rows_keep_their_order(config):
     write_rows([{"name": "acme", "ref": "https://acme.example/feed.json"},
-                {"name": "nolivaldez", "ref": OLD_REF},
+                {"name": "oldsource", "ref": OLD_REF},
                 {"name": "other", "ref": "/srv/other"}])
     assert [row["name"] for row in sources.registered()] == [
         "acme", "phronesis", "other"]
@@ -124,7 +145,7 @@ def test_other_rows_keep_their_order(config):
 
 def test_retired_row_is_dropped_when_phronesis_is_already_there(config):
     write_rows([{"name": "builtin", "ref": "builtin://"},
-                {"name": "nolivaldez", "ref": OLD_REF},
+                {"name": "oldsource", "ref": OLD_REF},
                 {"name": "phronesis", "ref": NEW_REF}])
     assert sources.registered() == [{"name": "builtin", "ref": "builtin://"},
                                     {"name": "phronesis", "ref": NEW_REF}]
@@ -133,7 +154,7 @@ def test_retired_row_is_dropped_when_phronesis_is_already_there(config):
 
 def test_read_only_sources_file_returns_the_rows_and_warns(config, capsys,
                                                            monkeypatch):
-    write_rows([{"name": "nolivaldez", "ref": OLD_REF}])
+    write_rows([{"name": "oldsource", "ref": OLD_REF}])
 
     def refuse(path, text):
         raise OSError("read-only file system")
@@ -142,12 +163,12 @@ def test_read_only_sources_file_returns_the_rows_and_warns(config, capsys,
     assert sources.registered() == [{"name": "phronesis", "ref": NEW_REF}]
     err = capsys.readouterr().err
     assert "could not be updated" in err
-    assert read_rows() == [{"name": "nolivaldez", "ref": OLD_REF}]
+    assert read_rows() == [{"name": "oldsource", "ref": OLD_REF}]
 
 
 def test_source_remove_of_a_migrated_home_writes_the_new_rows(config, capsys):
     write_rows([{"name": "builtin", "ref": "builtin://"},
-                {"name": "nolivaldez", "ref": OLD_REF}])
+                {"name": "oldsource", "ref": OLD_REF}])
     code, _, err = run(capsys, "source", "remove", "builtin")
     assert code == 0, err
     assert read_rows() == [{"name": "phronesis", "ref": NEW_REF}]
@@ -161,8 +182,8 @@ def owner_rows(skill_dir: pathlib.Path) -> list[dict]:
     rows = []
     for harness, home in (("claude-code", "claude"), ("hermes", "hermes")):
         rows.append({
-            "name": "linux-server-hardening", "id": OLD_ID, "version": "1.2.0",
-            "source": "nolivaldez", "harness": harness, "scope": "global",
+            "name": "sample-skill", "id": OLD_ID, "version": "1.2.0",
+            "source": "oldsource", "harness": harness, "scope": "global",
             "path": str(skill_dir / home / "SKILL.md"),
             "files": ["SKILL.md", "MEMORIES.md"],
             "content_sha256": "abc", "resolved_commit": "c2f9db3",
@@ -219,23 +240,23 @@ def test_read_only_installed_file_warns_and_the_run_goes_on(config, capsys,
     code, out, err = run(capsys, "list")
     assert code == 0
     assert "could not be updated" in err
-    assert "linux-server-hardening" in out
+    assert "sample-skill" in out
 
 
 # --- end to end with local files (14.12.2 to 14.12.3)
 
 
 def install_old_then_retire(config, monkeypatch, capsys):
-    """Install from a local feed that still says nolivaldez, then the owner's row."""
+    """Install from a local feed that still says oldsource, then the owner's row."""
     skill = make_skill_tree(config / "skillsrc")
     feed = config / "old-feed.json"
-    feed.write_text(feed_for("nolivaldez", skill), encoding="utf-8")
+    feed.write_text(feed_for("oldsource", skill), encoding="utf-8")
     write_rows([{"name": "builtin", "ref": "builtin://"},
-                {"name": "nolivaldez", "ref": str(feed)}])
+                {"name": "oldsource", "ref": str(feed)}])
     code, _, err = run(capsys, "install", OLD_ID, "-f")
     assert code == 0, err
     write_rows([{"name": "builtin", "ref": "builtin://"},
-                {"name": "nolivaldez", "ref": OLD_REF}])
+                {"name": "oldsource", "ref": OLD_REF}])
     stub_feeds(monkeypatch, {NEW_REF: feed_for("phronesis", skill)})
     return skill
 
@@ -263,7 +284,7 @@ def test_old_id_still_installs_with_a_note(config, capsys, monkeypatch):
     code, out, err = run(capsys, "install", OLD_ID, "-f")
     assert code == 0, err
     assert f"id '{OLD_ID}' moved to '{NEW_ID}'" in err
-    assert "installed linux-server-hardening 1.2.0" in out
+    assert "installed sample-skill 1.2.0" in out
 
 
 def test_old_source_name_maps_with_a_note(config, capsys, monkeypatch):
@@ -271,11 +292,11 @@ def test_old_source_name_maps_with_a_note(config, capsys, monkeypatch):
     write_rows([{"name": "builtin", "ref": "builtin://"},
                 {"name": "phronesis", "ref": NEW_REF}])
     stub_feeds(monkeypatch, {NEW_REF: feed_for("phronesis", skill)})
-    code, out, err = run(capsys, "install", "--source", "nolivaldez",
-                         "linux-server-hardening", "-f")
+    code, out, err = run(capsys, "install", "--source", "oldsource",
+                         "sample-skill", "-f")
     assert code == 0, err
-    assert "source 'nolivaldez' is now 'phronesis'" in err
-    assert "installed linux-server-hardening 1.2.0" in out
+    assert "source 'oldsource' is now 'phronesis'" in err
+    assert "installed sample-skill 1.2.0" in out
 
 
 def test_import_maps_the_old_id_and_source(config, capsys, monkeypatch):
@@ -285,12 +306,12 @@ def test_import_maps_the_old_id_and_source(config, capsys, monkeypatch):
     stub_feeds(monkeypatch, {NEW_REF: feed_for("phronesis", skill)})
     lock = config / "old.lock.json"
     lock.write_text(json.dumps({"kind": "phronesis-lock", "schema": 2, "skills": [{
-        "name": "linux-server-hardening", "id": OLD_ID, "version": "1.2.0",
-        "source": "nolivaldez", "harness": "vibe", "scope": "global"}]}),
+        "name": "sample-skill", "id": OLD_ID, "version": "1.2.0",
+        "source": "oldsource", "harness": "vibe", "scope": "global"}]}),
         encoding="utf-8")
     code, out, err = run(capsys, "import", str(lock), "-f")
     assert code == 0, err
-    assert "installed linux-server-hardening 1.2.0" in out
+    assert "installed sample-skill 1.2.0" in out
 
 
 def test_import_first_after_upgrade_migrates_the_old_install(config, capsys,
@@ -300,8 +321,8 @@ def test_import_first_after_upgrade_migrates_the_old_install(config, capsys,
     harness = state.load(state.state_path())[0]["harness"]
     lock = config / "old.lock.json"
     lock.write_text(json.dumps({"kind": "phronesis-lock", "schema": 2, "skills": [{
-        "name": "linux-server-hardening", "id": OLD_ID, "version": "1.2.0",
-        "source": "nolivaldez", "harness": harness, "scope": "global"}]}),
+        "name": "sample-skill", "id": OLD_ID, "version": "1.2.0",
+        "source": "oldsource", "harness": harness, "scope": "global"}]}),
         encoding="utf-8")
     code, _, err = run(capsys, "import", str(lock), "-f")
     assert code == 0, err
@@ -325,7 +346,7 @@ def test_moved_id_with_another_prefix_moves_the_source():
 
 
 def test_moved_id_leaves_an_unrelated_source_alone():
-    """nolivaldez.x -> phronesis.x changes the prefix; a custom source stays."""
+    """oldsource.x -> phronesis.x changes the prefix; a custom source stays."""
     assert sources.migrated_row({"id": OLD_ID, "source": "x"})["source"] == "x"
 
 

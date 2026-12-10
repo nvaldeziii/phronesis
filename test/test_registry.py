@@ -52,7 +52,7 @@ def test_skills_loads_the_bundled_python_tdd():
 
 
 def test_the_hardening_skill_moved_to_its_own_source():
-    # moved 2026-11-20 to the nolivaldez source feed
+    # moved 2026-11-20 to its own source feed
     # (https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening);
     # the bundle serves it no more, and no category vanishes silently
     assert "linux-server-hardening" not in registry.load_skills()

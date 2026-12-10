@@ -57,13 +57,9 @@ GIT_PROTOCOLS = ("-c", "protocol.allow=never", "-c", "protocol.https.allow=alway
 
 # Retired sources and moved ids (SPEC item 14.12). Each entry stays for at
 # least two minor releases; removing one is a CHANGELOG entry.
-RETIRED_REFS = {
-    "https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git":
-        PHRONESIS_SKILLS_REF,
-}
-RETIRED_SOURCES = {"nolivaldez": PHRONESIS_NAME}
-MOVED_IDS = {
-    "nolivaldez.linux-server-hardening": "phronesis.linux-server-hardening",
+RETIRED_REFS: dict[str, str] = {}
+RETIRED_SOURCES: dict[str, str] = {}
+MOVED_IDS: dict[str, str] = {
     "builtin.fiona": "phronesis.fiona",
 }
 

@@ -1171,12 +1171,20 @@ implemented and tested.
   `sources.py` drive the migration, each keyed by the old value:
   `RETIRED_REFS` (an old git ref to its new ref), `RETIRED_SOURCES`
   (an old source name to its new name), and `MOVED_IDS` (an old entry
-  id to its new id). The 0.20 table holds
-  `nolivaldez` to `phronesis`, the `linux-server-hardening` repository
-  to the phronesis-skills ref, and `nolivaldez.linux-server-hardening`
-  to `phronesis.linux-server-hardening`. The 0.26 table adds
-  `builtin.fiona` to `phronesis.fiona` (item 14.12.4). Each entry stays
-  for at least two minor releases; removing one is a CHANGELOG entry.
+  id to its new id). In 0.26.0, `RETIRED_REFS` and `RETIRED_SOURCES`
+  are empty and `MOVED_IDS` holds `builtin.fiona` to `phronesis.fiona`
+  (item 14.12.4). Each entry stays for at least two minor releases;
+  removing one is a CHANGELOG entry.
+  - **14.12.0** 0.26.0 removes the 0.20 entries (the retired source
+    that held `linux-server-hardening`, its repository ref, and its old
+    id), six minor releases after they were added. The owner asked on
+    2026-12-10 that the old source name leave the repository. A machine
+    that has not run phronesis since before 0.20.0 keeps its old row in
+    `sources.json` and its old installed rows. `phronesis source remove
+    <old name>` followed by `phronesis install
+    phronesis.linux-server-hardening` repairs it. The mechanism of
+    items 14.12.1 to 14.12.3 stays for later moves; its tests use
+    made-up table values.
   - **14.12.1** `sources.json` rows. When `registered()` reads a row
     whose `ref` is a key of `RETIRED_REFS`, it replaces the row with
     `{"name": "phronesis", "ref": <phronesis-skills ref>}` in the same
@@ -1184,7 +1192,7 @@ implemented and tested.
     exists, the retired row is dropped instead, so no duplicate
     remains. The file is written back under the lock and atomically
     (SPEC item 15.6), and the run prints once to stderr
-    `phronesis: source 'nolivaldez' is now the default 'phronesis' source; sources.json updated`.
+    `phronesis: source '<old name>' is now the default 'phronesis' source; sources.json updated`.
     Nothing else in the file changes, and a file with no retired row
     is not written. When the file cannot be written, the run uses the
     migrated rows in memory and warns that it could not be updated; it

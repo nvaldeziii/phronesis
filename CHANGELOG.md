@@ -23,6 +23,11 @@ only; this file holds the history (audit item 5.2.2).
   then tracks the new source; this needs network access, as any git
   source does. The installed files are not touched by the migration.
 - The README links to the bundled skills point at the `main` branch.
+- The 0.20 migration entries are removed from `RETIRED_REFS`,
+  `RETIRED_SOURCES`, and `MOVED_IDS` (SPEC item 14.12.0); the mechanism
+  stays. A machine that has not run phronesis since before 0.20.0 is
+  repaired with `phronesis source remove <old name>` followed by
+  `phronesis install phronesis.linux-server-hardening`.
 
 ## 0.25.0
 
@@ -210,7 +215,7 @@ only; this file holds the history (audit item 5.2.2).
 ### Changed
 
 - `linux-server-hardening` is now `phronesis.linux-server-hardening`.
-  The `nolivaldez` source row and the installed rows are migrated to
+  The old source row and the installed rows are migrated to
   `phronesis` automatically, and the old id still resolves with a note
   (SPEC item 14.12). Re-export lock files after the upgrade.
 - `source edit` names both default sources when it bootstraps the file,

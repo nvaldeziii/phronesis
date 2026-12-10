@@ -30,7 +30,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - [4. Phase 1: build the phronesis-skills repository](#4-phase-1-build-the-phronesis-skills-repository)
 - [5. Phase 2: git installs gain subdir](#5-phase-2-git-installs-gain-subdir)
 - [6. Phase 3: phronesis is a default source](#6-phase-3-phronesis-is-a-default-source)
-- [7. Phase 4: migrate the nolivaldez source and id](#7-phase-4-migrate-the-nolivaldez-source-and-id)
+- [7. Phase 4: migrate the old source and id](#7-phase-4-migrate-the-old-source-and-id)
 - [8. Phase 5: documentation](#8-phase-5-documentation)
 - [9. Phase 6: release 0.20.0](#9-phase-6-release-0200)
 - [10. Phase 7: retire the linux-server-hardening repository](#10-phase-7-retire-the-linux-server-hardening-repository)
@@ -67,7 +67,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
     publisher is `phronesis`.
 - **1.2** Every skill in phronesis-skills has the id
   `phronesis.<name>`, and its feed declares `"source": "phronesis"`.
-  Nothing in that repository uses `nolivaldez`.
+  Nothing in that repository uses the old source name.
 - **1.3** `phronesis catalog` and `phronesis search hardening` list
   `phronesis.linux-server-hardening` with no `source add` step.
   `phronesis install phronesis.linux-server-hardening` (or the bare
@@ -76,14 +76,14 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - **1.4** The default source adds no code and installs nothing by itself.
   Only `install` plus a confirmed draft writes a skill, the same rule as
   daedalus SPEC item 13.3.2.1.
-- **1.5** Machines that registered the old `nolivaldez` source keep
+- **1.5** Machines that registered the old source keep
   working after the old repository is deleted (skills plan section 7):
-  - **1.5.1** The `nolivaldez` row in `sources.json` becomes the
+  - **1.5.1** The old source row in `sources.json` becomes the
     `phronesis` row.
   - **1.5.2** Installed copies are renamed to `source: phronesis` and
     `id: phronesis.linux-server-hardening` and keep updating, with no
     reinstall.
-  - **1.5.3** The old id `nolivaldez.linux-server-hardening` still
+  - **1.5.3** The old id `oldsource.linux-server-hardening` still
     resolves, with a note, in `install`, `show`, and `import`.
 - **1.6** New skills added to phronesis-skills later need no phronesis
   release: a folder plus a feed row in phronesis-skills is enough.
@@ -106,8 +106,8 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - **2.3** `linux-server-hardening` left the bundle in 0.13.0
   (`2980b33`). Today it is its own repository with the files
   `SKILL.md` (1.2.0), `MEMORIES.md`, and `phronesis_feed.json`.
-  The feed declares source `nolivaldez`, id
-  `nolivaldez.linux-server-hardening`, category `security`, files
+  The feed declares source `oldsource`, id
+  `oldsource.linux-server-hardening`, category `security`, files
   `["*.md", {"pattern": "MEMORIES.md", "protected": true}]`, and
   install `{"type": "git", "url": ".../linux-server-hardening.git"}`
   with no `ref`.
@@ -124,15 +124,15 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
   holds a git URL, every such test would clone from the network.
   Phase 3 has to guard that.
 - **2.6** The owner's machine already has
-  `{"name": "nolivaldez", "ref": ".../linux-server-hardening.git"}` in
+  `{"name": "oldsource", "ref": ".../linux-server-hardening.git"}` in
   `~/.config/phronesis/sources.json`. It has `installed.json` rows for
-  the claude-code and hermes harnesses, each with `source: nolivaldez`,
-  `id: nolivaldez.linux-server-hardening`, version 1.2.0, and
+  the claude-code and hermes harnesses, each with `source: oldsource`,
+  `id: oldsource.linux-server-hardening`, version 1.2.0, and
   `resolved_commit` `c2f9db3`. Other users who followed README.md
   (line 142) have the same row.
 - **2.7** `update` resolves a tracked install inside its recorded source
   only (`cli.py:592` `resolve_tracked`: by id, then by name, both with
-  `source=origin`). An install recorded as `nolivaldez` therefore finds
+  `source=origin`). An install recorded under the old source therefore finds
   nothing once that source is gone, and reports "in no registered
   source anymore; kept as is" (SPEC item 7.4). It also never re-records
   an install that is already up to date. This is why Phase 4 rewrites
@@ -160,7 +160,7 @@ changes [SPEC](./SPEC.md) first, then code and tests (SPEC preamble).
 - **3.1** The source name, the publisher, and the id group are all
   `phronesis` (owner decision, 2026-11-29). The phronesis-skills feed
   declares `"source": "phronesis"`, and every row's id is
-  `phronesis.<name>`. `nolivaldez` appears nowhere in phronesis-skills.
+  `phronesis.<name>`. The old source name appears nowhere in phronesis-skills.
   It survives in phronesis only as the old name in the migration
   tables of Phase 4.
 - **3.2** The name `phronesis` is reserved for the default ref, the same
@@ -224,7 +224,7 @@ the feed are only usable once Phase 2 ships `subdir`.
     identical bytes keep `phronesis verify` at `ok` after migration.
     Check with `sha256sum linux-server-hardening/*.md`.
   - **4.1.2** Neither file names the source or the id, so neither
-    changes. Check with `grep -rn nolivaldez .`, which must find
+    changes. Check with a grep for the old source name, which must find
     nothing outside `.git`.
 - **4.2** Target layout:
 
@@ -485,7 +485,7 @@ the feed are only usable once Phase 2 ships `subdir`.
 - **6.5** Acceptance: autotest passes with no network. To check, run
   the suite with `git` removed from `PATH`, or block outbound traffic.
 
-## 7. Phase 4: migrate the nolivaldez source and id
+## 7. Phase 4: migrate the old source and id
 
 Three tables in `sources.py` drive the migration, all keyed by the old
 value (an excerpt of `sources.py`, where `PHRONESIS_SKILLS_REF` and
@@ -496,9 +496,9 @@ RETIRED_REFS = {
     "https://gitea.nolivaldeziii.com/nvaldez/linux-server-hardening.git":
         PHRONESIS_SKILLS_REF,
 }
-RETIRED_SOURCES = {"nolivaldez": PHRONESIS_NAME}
+RETIRED_SOURCES = {"oldsource": PHRONESIS_NAME}
 MOVED_IDS = {
-    "nolivaldez.linux-server-hardening": "phronesis.linux-server-hardening",
+    "oldsource.linux-server-hardening": "phronesis.linux-server-hardening",
 }
 ```
 
@@ -515,7 +515,7 @@ MOVED_IDS = {
     the retired row is dropped instead, so no duplicate remains.
   - **7.2.3** The file is written back under the lock, atomically (SPEC
     item 15.6), and the run prints once to stderr:
-    `phronesis: source 'nolivaldez' is now the default 'phronesis' source; sources.json updated`.
+    `phronesis: source 'oldsource' is now the default 'phronesis' source; sources.json updated`.
     Nothing else in the file changes.
   - **7.2.4** A read-only config dir (`OSError` on write) still returns
     the rewritten rows in memory and warns that the file could not be
@@ -532,7 +532,7 @@ MOVED_IDS = {
     are untouched.
   - **7.3.2** The rewrite runs once, under the lock, with
     `state.save`. It prints one line per migrated row:
-    `phronesis: <name> (<harness>, <scope>) moved from nolivaldez.<name> to phronesis.<name>`.
+    `phronesis: <name> (<harness>, <scope>) moved from oldsource.<name> to phronesis.<name>`.
   - **7.3.3** Code: add `state.migrate(path, moved_ids, retired_sources)
     -> int`. Call it from `cli.main` before dispatching any verb that
     reads state (`list`, `update`, `uninstall`, `verify`, `outdated`,
@@ -547,8 +547,8 @@ MOVED_IDS = {
   - **7.4.1** In `sources.resolve()` (`sources.py:505`), a word that is a
     key of `MOVED_IDS` and matches no entry is retried as its new id.
     On a hit, print
-    `phronesis: id 'nolivaldez.linux-server-hardening' moved to 'phronesis.linux-server-hardening'`.
-  - **7.4.2** `--source nolivaldez` is mapped through
+    `phronesis: id 'oldsource.linux-server-hardening' moved to 'phronesis.linux-server-hardening'`.
+  - **7.4.2** `--source oldsource` is mapped through
     `RETIRED_SOURCES` the same way, with the same kind of note.
   - **7.4.3** `phronesis import` maps each lock row's `id` and `source`
     through the tables before resolving. The commit check of SPEC item
@@ -562,7 +562,7 @@ MOVED_IDS = {
 - **7.6** Tests, in a new `test/test_migration.py`. Use the 6.3.1
   fixture, and stub `feed_text` or use a local bare repository standing
   in for phronesis-skills.
-  - **7.6.1** A sources file with builtin plus `nolivaldez` → old URL
+  - **7.6.1** A sources file with builtin plus the old source → old URL
     becomes builtin plus `phronesis` → new URL on the first
     `registered()`. The warning is printed once, and a second call
     neither warns nor writes.
@@ -572,14 +572,14 @@ MOVED_IDS = {
   - **7.6.4** A read-only `sources.json` returns the new rows and warns,
     with no exception.
   - **7.6.5** An `installed.json` with the owner's two rows (claude-code
-    and hermes, both `nolivaldez`) is rewritten to `phronesis` ids and
+    and hermes, both the old source) is rewritten to `phronesis` ids and
     source. Every other field is byte-for-byte equal, and other rows
     are untouched.
   - **7.6.6** After migration, `update` reports up to date, `verify`
     reports `ok`, and `list` shows source `phronesis`.
-  - **7.6.7** `install nolivaldez.linux-server-hardening` installs
+  - **7.6.7** `install oldsource.linux-server-hardening` installs
     `phronesis.linux-server-hardening` and prints the moved note.
-    `install --source nolivaldez linux-server-hardening` does the same.
+    `install --source oldsource linux-server-hardening` does the same.
   - **7.6.8** `import` of a lock file whose rows carry the old id and
     source resolves them to the new ones.
   - **7.6.9** A state file with no retired values is not rewritten
@@ -599,7 +599,7 @@ MOVED_IDS = {
   - **8.1.2** In the sources section, say that a new home starts with
     `builtin` and `phronesis`, that the default fetches the feed but
     installs nothing, and that both names are reserved.
-  - **8.1.3** Add one line on the migration: the `nolivaldez` source and
+  - **8.1.3** Add one line on the migration: the old source and
     ids are renamed to `phronesis` automatically.
 - **8.2** `CONTRIBUTING.md`: in "Adding a skill", add a note that a skill
   that need not ship in the wheel goes to phronesis-skills with id
@@ -614,7 +614,7 @@ MOVED_IDS = {
   - **8.3.3** Added: the source names `builtin` and `phronesis` are
     reserved (SPEC 14.6).
   - **8.3.4** Changed: `linux-server-hardening` is now
-    `phronesis.linux-server-hardening`. The `nolivaldez` source row and
+    `phronesis.linux-server-hardening`. The old source row and
     installed rows are migrated automatically, and the old id still
     resolves with a note (SPEC 14.12). Re-export lock files after the
     upgrade.
@@ -641,7 +641,7 @@ The owner does this, after 0.20.0 is on PyPI.
 
 - **10.1** On the owner's machine, upgrade with
   `uv tool upgrade phronesis`. Run `phronesis source list`: there is a
-  `phronesis` row with the phronesis-skills ref, and no `nolivaldez`
+  `phronesis` row with the phronesis-skills ref, and no old source name
   row.
 - **10.2** Run `phronesis list`: both the claude-code and hermes
   installs of `linux-server-hardening` show source `phronesis`. Then
@@ -652,7 +652,7 @@ The owner does this, after 0.20.0 is on PyPI.
   it. Any machine that has not upgraded keeps working until the
   deletion.
 - **10.4** Delete the repository. On phronesis 0.19.0 or older, a home
-  still pointing at it then warns `source 'nolivaldez' ... source
+  still pointing at it then warns `source 'oldsource' ... source
   skipped`. Its installed skill stays as it is (SPEC item 7.4), and
   upgrading phronesis fixes it.
 - **10.5** Remove the local checkout
@@ -690,7 +690,7 @@ The owner does this, after 0.20.0 is on PyPI.
 
 - [ ] **12.1** phronesis-skills: `python autotest.py` passes. The tag
   `linux-server-hardening/v1.2.0` exists on the remote, the `*.md`
-  sha256 values match `c2f9db3`, and `grep -rn nolivaldez` outside
+  sha256 values match `c2f9db3`, and a grep for the old source name outside
   `.git` finds nothing.
 - [ ] **12.2** phronesis: `uv run python autotest.py` passes, with
   coverage of `cli.py` and `sources.py` at 90 percent or more.
@@ -706,10 +706,10 @@ The owner does this, after 0.20.0 is on PyPI.
   `catalog` shows builtin only and the file holds one row. Adding a
   third-party feed that declares `"source": "phronesis"` exits 2.
 - [ ] **12.6** Migrated home: a copy of the owner's
-  `~/.config/phronesis` gets its `nolivaldez` row and both installed
+  `~/.config/phronesis` gets its old source row and both installed
   rows renamed to `phronesis` on the first run. `update` reports up
   to date and `verify` reports all `ok`.
-- [ ] **12.7** `phronesis install nolivaldez.linux-server-hardening`
+- [ ] **12.7** `phronesis install oldsource.linux-server-hardening`
   resolves to the new id with the moved note.
 - [ ] **12.8** Offline fresh home: `phronesis --offline catalog` warns
   once and exits 0.
