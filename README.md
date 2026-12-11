@@ -121,10 +121,10 @@ The example table:
 ```text
 Phronesis Version: 0.1.0
 
-id                  version  category     requires
-------------------  -------  -----------  ------------------
-builtin.python-tdd  2.1.0    development  sectionize-markdown
-        Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage.
+id                            version  category       requires
+----------------------------  -------  -------------  -------------------
+builtin.specification-writer  2.0.0    documentation  sectionize-markdown
+        Load when writing or updating project specifications (specification.md). Expert in creating structured and maintainable specification documents.
 ```
 
 ## Layout
@@ -134,7 +134,7 @@ phronesis/
 ├── src/phronesis/          # the CLI package (cli, registry, harnesses, state, ...)
 ├── test/                   # pytest suite
 ├── skill/                  # one directory per skill; ships as package data
-│   └── python-tdd/SKILL.md
+│   └── memory/SKILL.md
 ├── autotest.py             # every repo check, single entry point
 ├── SPEC.md                 # the full specification (sectionized, citable)
 ├── README.md, CONTRIBUTING.md, LICENSE
@@ -146,9 +146,8 @@ phronesis/
 | Skill | Version | Category | Purpose |
 | --- | --- | --- | --- |
 | [code-architect](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/code-architect/SKILL.md) | 1.0.1 | development | Plan a feature in specification.md and implementation-spec.md, review the developer's tasks, make the single commit |
-| [code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/code-developer/SKILL.md) | 1.0.0 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit |
+| [code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/code-developer/SKILL.md) | 1.0.1 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit |
 | [memory](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/memory/SKILL.md) | 1.1.0 | productivity | Give a skill its own MEMORIES.md beside its SKILL.md |
-| [python-tdd](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/python-tdd/SKILL.md) | 2.1.0 | development | Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage. |
 | [sectionize-markdown](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/sectionize-markdown/SKILL.md) | 1.2.1 | documentation | Number headings and list items so each rule can be cited |
 | [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/specification-writer/SKILL.md) | 2.0.0 | documentation | Write structured, maintainable specification.md files |
 
@@ -162,12 +161,15 @@ release tag in that repository's feed; the version column is that tag:
 
 | Skill | Id | Version | Category | Purpose |
 | --- | --- | --- | --- | --- |
-| code-developer | [phronesis.code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-developer/SKILL.md) | 1.1.0 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit; leave non-blocking notes for the architect |
+| code-developer | [phronesis.code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-developer/SKILL.md) | 1.1.1 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit; leave non-blocking notes for the architect |
 | code-reviewer | [phronesis.code-reviewer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-reviewer/SKILL.md) | 0.2.0 | development | Review an implementation for bugs, security, reliability, maintainability, and project health; verify each finding; write review_code.md |
 | fiona | [phronesis.fiona](https://gitea.nolivaldeziii.com/nvaldez/fiona-assistant/src/tag/fiona-skill/v2.3.0/src/fiona/data/skills/fiona/SKILL.md) | 2.3.0 | productivity | Operate an llm-wiki with the fiona-assistant CLI |
 | linux-server-hardening | [phronesis.linux-server-hardening](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/linux-server-hardening/SKILL.md) | 1.3.0 | security | Audit a Linux server read-only (daedalus audit, Lynis), report the findings, harden only what the user approves |
+| python-developer | [phronesis.python-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/python-developer/SKILL.md) | 0.1.0 | development | Python work, test first: repository rules first, then uv, pytest, ruff, type hints, hypothesis, coverage; requires test-driven-development |
 | runbook-writer | [phronesis.runbook-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/runbook-writer/SKILL.md) | 0.6.1 | operations | Write, convert, and review IT and homelab procedures as a pilot's Quick Reference Handbook: numbered one-action steps, closed decisions, explicit end points |
+| rust-developer | [phronesis.rust-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/rust-developer/SKILL.md) | 0.1.0 | development | Rust work, test first: repository rules first, then cargo test, rustfmt, Clippy, the Rust API Guidelines, Result-based errors, proptest; requires test-driven-development |
 | tech-guide | [phronesis.tech-guide](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/tech-guide/SKILL.md) | 0.2.3 | operations | Guide a user through IT, networking, and homelab steps they run themselves: exact UI paths, one pasteable bash function with an undo, expected results, checkpoints |
+| test-driven-development | [phronesis.test-driven-development](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/test-driven-development/SKILL.md) | 0.1.0 | development | Test-driven development in any language: repository rules first, red-green-refactor, least code, behavior tests, property-based tests, coverage as a gap finder |
 | ux-reviewer | [phronesis.ux-reviewer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/ux-reviewer/SKILL.md) | 0.2.0 | design | Review the user experience of a product, flow, or CLI: walk real tasks, check usability heuristics, find friction; write review_ux.md |
 
 Install one with its id, for example

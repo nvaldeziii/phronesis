@@ -56,7 +56,7 @@ flowchart TB
   src --> st
   subgraph bundle["phronesis._skills (wheel package data)"]
     bj["builtin.json<br/>(the builtin feed)"]
-    sk["fiona/ memory/ python-tdd/<br/>sectionize-markdown/ specification-writer/"]
+    sk["code-architect/ code-developer/ memory/<br/>sectionize-markdown/ specification-writer/"]
   end
   reg -.reads.-> sk
   src -.builtin://.-> bj

@@ -276,7 +276,7 @@ def test_update_follows_the_recorded_id(config, capsys, tmp_path):
 def test_registry_has_no_import_time_scan():
     assert not hasattr(registry, "SKILLS")
     assert not hasattr(registry, "CATEGORIES")
-    assert "python-tdd" in registry.load_skills()
+    assert "specification-writer" in registry.load_skills()
 
 
 # --- 3.2 git URL policy

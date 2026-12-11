@@ -53,23 +53,6 @@
       ]
     },
     {
-      "id": "builtin.python-tdd",
-      "name": "python-tdd",
-      "description": "Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage.",
-      "category": "development",
-      "install": {
-        "type": "local",
-        "path": "python-tdd"
-      },
-      "files": [
-        "*.md",
-        {
-          "pattern": "MEMORIES.md",
-          "protected": true
-        }
-      ]
-    },
-    {
       "id": "builtin.sectionize-markdown",
       "name": "sectionize-markdown",
       "description": "Number every heading and list item of a markdown file so each rule, step, or fact has a stable id to cite.",

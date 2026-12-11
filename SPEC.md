@@ -72,9 +72,10 @@ phronesis --init              register tab completion (section 13)
   skills. Adding a harness adds one class and one registry entry; no
   other file changes.
 - **1.5** The software may crash on bad input; no broad except hiding
-  defects (python-tdd skill item 0.2). The one dependency policy: reuse
-  first (daedalus SPEC item 1.5); today the dependencies are PyYAML
-  (front matter) and argcomplete (completion, guarded import).
+  defects (the `phronesis.python-developer` skill). The one dependency
+  policy: reuse first (daedalus SPEC item 1.5); today the dependencies
+  are PyYAML (front matter) and argcomplete (completion, guarded
+  import).
 
 ## 2. Layout
 
@@ -203,10 +204,10 @@ phronesis/
 ```text
 Phronesis Version: 0.7.0
 
-skill        id                 version  category     source
------------  -----------------  -------  -----------  -------
-python-tdd   builtin.python-tdd  2.1.0    development  builtin
-        Load for any Python work - writing, changing, fixing, testing, or reviewing Python code, tests, or packaging. Test-first, least code, modern tooling (uv, pytest, ruff, type hints), property-based testing (hypothesis), coverage.
+skill                 id                            version  category       source
+--------------------  ----------------------------  -------  -------------  -------
+specification-writer  builtin.specification-writer  2.0.0    documentation  builtin
+        Load when writing or updating project specifications (specification.md). Expert in creating structured and maintainable specification documents.
 ```
 
 - **3.4** `phronesis search <regex>`: a case-insensitive `re.search`
@@ -572,7 +573,7 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
   those rows keep their marker (SPEC item 3.3.2).
   - **6.17.1** The `id` column (SPEC item 3.3.3) of a list row:
   a bundled installation shows its `<source>.<name>` id
-  (`builtin.python-tdd`); a tracked entry whose skill left the
+  (`builtin.memory`); a tracked entry whose skill left the
   bundle, and an untracked install, have no known group, so
   their id is the bare skill name (`ghost`, `homemade`). When
   the installs of one name disagree about the id (a tracked
@@ -703,11 +704,11 @@ python-tdd   builtin.python-tdd  2.1.0    development  builtin
     examples use a made-up skill such as `parser`, so they cannot go
     stale.
   - **9.3.2** A skill's worked example may not show what its own
-    rules forbid (reviews/2026-12-06 UX finding 3.1.1). For python-tdd
-    a test checks that every exception class named in example item
-    6.1 is one that rule 1.1.1 lists as a valid red, and that item
-    6.1 cites rule 1.1.1. The check reads the bundled `SKILL.md`, so a
-    reworded rule or example that drifts apart fails the gate.
+    rules forbid (reviews/2026-12-06 UX finding 3.1.1). A bundled
+    skill with a worked example gets a test that reads its bundled
+    `SKILL.md` and checks the example against the rule it cites, so a
+    reworded rule or example that drifts apart fails the gate. No
+    bundled skill has such an example today.
 - **9.4** `pytest` runs the suite from `test/` in a subprocess with
   coverage over the `phronesis` package and fails under 90 percent in
   total, or under 90 percent for `cli.py` or `sources.py` (SPEC item 15.15).
@@ -979,11 +980,11 @@ implemented and tested.
     "source": "builtin",
     "skills": [
       {
-        "id": "builtin.python-tdd",
-        "name": "python-tdd",
+        "id": "builtin.memory",
+        "name": "memory",
         "description": "One line, shown in the catalog table",
-        "category": "development",
-        "install": {"type": "local", "path": "_skills/python-tdd"}
+        "category": "productivity",
+        "install": {"type": "local", "path": "_skills/memory"}
       },
       {
         "id": "acme.parser",
@@ -1231,7 +1232,7 @@ implemented and tested.
       beside the CLI it describes. The phronesis-skills feed lists it as
       `phronesis.fiona` with an `install.url` that points there (item
       14.2.2.3). The bundled skills are code-architect, code-developer,
-      memory, python-tdd, sectionize-markdown, and specification-writer.
+      memory, sectionize-markdown, and specification-writer.
     - **14.12.4.2** `phronesis install builtin.fiona` resolves through item
       14.12.3 to `phronesis.fiona` with the moved-id note. A bare `fiona`
       matches `phronesis.fiona` by name, like any skill name, and prints

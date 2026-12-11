@@ -28,7 +28,7 @@ def test_load_missing_file_is_empty(tmp_path):
 
 def test_save_then_load_roundtrip(tmp_path):
     path = tmp_path / "installed.json"
-    entries = [{"name": "python-tdd", "version": "1.2.0", "harness": "vibe",
+    entries = [{"name": "specification-writer", "version": "1.2.0", "harness": "vibe",
                 "scope": "global", "path": "/x/SKILL.md", "installed": "2026-11-19"}]
     state.save(entries, path)
     assert state.load(path) == entries
@@ -44,22 +44,22 @@ def test_load_rejects_garbage(tmp_path):
 
 
 def test_record_replaces_same_entry_keeps_others():
-    skill = registry.load_skills()["python-tdd"]
-    old = {"name": "python-tdd", "version": "1.0.0", "harness": "vibe",
+    skill = registry.load_skills()["specification-writer"]
+    old = {"name": "specification-writer", "version": "1.0.0", "harness": "vibe",
            "scope": "project", "path": "/p/SKILL.md", "installed": "2026-01-01"}
     other = {"name": "other", "version": "9.9.9", "harness": "vibe",
              "scope": "global", "path": "/o/SKILL.md", "installed": "2026-01-02"}
     entries = state.record([old, other], skill, "vibe", "project",
                            pathlib.Path("/p/SKILL.md"))
     assert len(entries) == 2
-    entry = next(e for e in entries if e["name"] == "python-tdd")
+    entry = next(e for e in entries if e["name"] == "specification-writer")
     assert entry["version"] == skill.version
     assert entry["harness"] == "vibe"
     assert entry["scope"] == "project"
 
 
 def test_refresh_version_updates_in_place():
-    entry = {"name": "python-tdd", "version": "1.0.0"}
+    entry = {"name": "specification-writer", "version": "1.0.0"}
     entries = [entry]
     state.refresh_version(entries, entry, "1.2.0")
     assert entry["version"] == "1.2.0"

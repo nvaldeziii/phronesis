@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.26.0
+version: 0.27.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,21 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.27.0
+
+### Removed
+
+- Removed: bundled skill python-tdd; use phronesis.python-developer
+  (requires phronesis.test-driven-development) from the phronesis
+  source. Existing installs: `phronesis uninstall python-tdd`, then
+  `phronesis install phronesis.python-developer`.
+
+### Changed
+
+- `code-developer` 1.0.1: its example language skills are
+  python-developer and rust-developer.
+- Tests use `specification-writer` as their sample bundled skill.
 
 ## 0.26.0
 

@@ -12,9 +12,14 @@ from phronesis import cli, harnesses, registry, state
 from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 
 # the bundled skill's live version, so a skill bump needs no test edits
-TDD_VERSION = registry.load_skills()["python-tdd"].version
+SPEC_WRITER_VERSION = registry.load_skills()["specification-writer"].version
 WIN_REGISTER = "C:/tools/phronesis/Scripts/register-python-argcomplete.exe"
 WIN_BEGIN = "# BEGIN phronesis init: argcomplete"
+
+
+def recorded(name, path=None):
+    """The installed.json row of one skill; its dependencies are recorded beside it."""
+    return next(e for e in state.load(path or state.state_path()) if e["name"] == name)
 
 
 @pytest.fixture
@@ -56,9 +61,9 @@ def test_catalog_lists_every_skill(config, capsys):
     code, out, _err = run(capsys, "catalog")
     assert code == 0
     assert out.startswith("Phronesis Version:")
-    assert "python-tdd" in out and TDD_VERSION in out and "development" in out
+    assert "specification-writer" in out and SPEC_WRITER_VERSION in out and "documentation" in out
     assert "builtin" in out and "requires" in out  # no source column (SPEC 3.3.2)
-    assert "builtin.python-tdd" in out  # the id column (SPEC item 3.3.3)
+    assert "builtin.specification-writer" in out  # the id column (SPEC item 3.3.3)
     assert "memory" in out
 
 
@@ -83,9 +88,9 @@ def test_flat_source_forms_are_retired(config, capsys):
 
 
 def test_old_flag_forms_exit_two(config, capsys):
-    code, _, _ = run(capsys, "python-tdd", "--install")
+    code, _, _ = run(capsys, "specification-writer", "--install")
     assert code == 2
-    code, _, _ = run(capsys, "python-tdd", "--update")  # SPEC item 3.2; bare --update is item 3.12
+    code, _, _ = run(capsys, "specification-writer", "--update")  # SPEC item 3.2; bare --update is item 3.12
     assert code == 2
     code, _, _err = run(capsys, "--list")
     assert code == 2
@@ -97,13 +102,13 @@ def test_old_flag_forms_exit_two(config, capsys):
 def test_search_without_pattern_lists_all(config, capsys):
     code, out, _ = run(capsys, "search")
     assert code == 0
-    assert "python-tdd" in out and "memory" in out and "builtin" in out
+    assert "specification-writer" in out and "memory" in out and "builtin" in out
 
 
 def test_search_matches_name_case_insensitive(config, capsys):
-    code, out, _ = run(capsys, "search", "PYTHON")
+    code, out, _ = run(capsys, "search", "SPECIFICATION")
     assert code == 0
-    assert "python-tdd" in out
+    assert "specification-writer" in out
     assert "memory" not in out
 
 
@@ -114,10 +119,10 @@ def test_search_matches_description_text(config, capsys):
 
 
 def test_search_matches_the_id_text(config, capsys):
-    code, out, _ = run(capsys, "search", "^python-tdd builtin.python")
+    code, out, _ = run(capsys, "search", "^specification-writer builtin.specification")
     assert code == 0
-    assert "python-tdd" in out
-    assert "builtin.python-tdd" in out
+    assert "specification-writer" in out
+    assert "builtin.specification-writer" in out
     assert "memory" not in out
 
 
@@ -125,7 +130,7 @@ def test_search_regex_over_category(config, capsys):
     code, out, _ = run(capsys, "search", "docu.*ation$")
     assert code == 0
     assert "sectionize-markdown" in out and "specification-writer" in out
-    assert "python-tdd" not in out
+    assert "code-architect" not in out
 
 
 def test_search_no_match(config, capsys):
@@ -144,16 +149,16 @@ def test_search_invalid_regex_exits_two(config, capsys):
 
 
 def test_show_one_skill_prints_install_hint(config, capsys):
-    code, out, _ = run(capsys, "show", "python-tdd")
+    code, out, _ = run(capsys, "show", "specification-writer")
     assert code == 0
-    assert out.count("python-tdd") >= 2
-    assert "install: phronesis install builtin.python-tdd" in out
+    assert out.count("specification-writer") >= 2
+    assert "install: phronesis install builtin.specification-writer" in out
 
 
 def test_show_unknown_skill_suggests(config, capsys):
-    code, _, err = run(capsys, "show", "python-tb")
+    code, _, err = run(capsys, "show", "specification-writr")
     assert code == 2
-    assert "python-tdd" in err
+    assert "specification-writer" in err
 
 
 def test_show_prints_the_installed_state(config, capsys):
@@ -193,13 +198,13 @@ def test_show_matches_an_entry_without_id_by_name(config, capsys):
 
 
 def test_unknown_skill_suggests(config, capsys):
-    code, _, err = run(capsys, "install", "python-tb")
+    code, _, err = run(capsys, "install", "specification-writr")
     assert code == 2
-    assert "python-tdd" in err
+    assert "specification-writer" in err
 
 
 def test_unknown_harness_exits_two(config, capsys):
-    code, _, err = run(capsys, "install", "python-tdd", "--harness", "colossus")
+    code, _, err = run(capsys, "install", "specification-writer", "--harness", "colossus")
     assert code == 2
     assert "vibe" in err
 
@@ -210,14 +215,14 @@ def test_install_needs_one_skill_word(config, capsys):
 
 
 def test_install_writes_skill_and_state(config, capsys):
-    code, out, _ = run(capsys, "install", "--no-deps", "python-tdd", "-f")
+    code, out, _ = run(capsys, "install", "--no-deps", "specification-writer", "-f")
     assert code == 0
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md"
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer" / "SKILL.md"
     assert target.is_file()
     assert str(target) in out
     entries = state.load(state.state_path())
-    assert [e["name"] for e in entries] == ["python-tdd"]
-    assert entries[0]["version"] == TDD_VERSION
+    assert [e["name"] for e in entries] == ["specification-writer"]
+    assert entries[0]["version"] == SPEC_WRITER_VERSION
     assert entries[0]["scope"] == "global"
 
 
@@ -225,11 +230,11 @@ def test_install_writes_skill_and_state(config, capsys):
 
 
 def test_install_by_id_installs_the_bundled_skill(config, capsys):
-    code, out, _ = run(capsys, "install", "builtin.python-tdd", "-f")
+    code, out, _ = run(capsys, "install", "builtin.specification-writer", "-f")
     assert code == 0
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
     assert (target / "SKILL.md").is_file()
-    assert "installed python-tdd" in out
+    assert "installed specification-writer" in out
 
 
 def test_install_id_and_bare_name_are_the_same_skill(config, capsys):
@@ -265,9 +270,9 @@ def test_project_install_lands_in_the_project(config, capsys, tmp_path, monkeypa
     work = tmp_path / "work"
     work.mkdir()
     monkeypatch.chdir(work)
-    code, _, _ = run(capsys, "install", "python-tdd", "--project", "-f")
+    code, _, _ = run(capsys, "install", "specification-writer", "--project", "-f")
     assert code == 0
-    target = tmp_path / "work" / ".vibe" / "skills" / "python-tdd" / "SKILL.md"
+    target = tmp_path / "work" / ".vibe" / "skills" / "specification-writer" / "SKILL.md"
     assert target.is_file()
     assert state.load(state.state_path())[0]["scope"] == "project"
 
@@ -283,27 +288,27 @@ def test_install_prints_draft_and_confirms(config, capsys, monkeypatch):
         return "y"
 
     monkeypatch.setattr("builtins.input", answer)
-    code, out, err = run(capsys, "install", "--no-deps", "python-tdd")
+    code, out, err = run(capsys, "install", "--no-deps", "specification-writer")
     assert code == 0
-    assert f"would install python-tdd {TDD_VERSION} (vibe, global)" in out
-    assert f"installed python-tdd {TDD_VERSION}" in out
+    assert f"would install specification-writer {SPEC_WRITER_VERSION} (vibe, global)" in out
+    assert f"installed specification-writer {SPEC_WRITER_VERSION}" in out
     assert "proceed with 1 install(s)? [Y/n]" in err
     assert prompts == [""]  # the question is printed to stderr, not the ask
 
 
 def test_install_prompt_default_is_yes(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
-    assert f"installed python-tdd {TDD_VERSION}" in out
+    assert f"installed specification-writer {SPEC_WRITER_VERSION}" in out
 
 
 def test_install_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
     assert "aborted" in out
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
     assert not target.exists()
     assert state.load(state.state_path()) == []
 
@@ -313,7 +318,7 @@ def test_install_prompt_eof_aborts(config, capsys, monkeypatch):
         raise EOFError
 
     monkeypatch.setattr("builtins.input", eof)
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
     assert "aborted" in out
     assert state.load(state.state_path()) == []
@@ -323,42 +328,42 @@ def test_install_same_version_is_up_to_date(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input",
                         lambda prompt: (_ for _ in ()).throw(
                             AssertionError("up to date must not prompt")))
-    run(capsys, "install", "python-tdd", "-f")
-    code, out, _err = run(capsys, "install", "python-tdd")
+    run(capsys, "install", "specification-writer", "-f")
+    code, out, _err = run(capsys, "install", "specification-writer")
     assert code == 0
-    assert f"python-tdd {TDD_VERSION} is already up to date (vibe, global)" in out
+    assert f"specification-writer {SPEC_WRITER_VERSION} is already up to date (vibe, global)" in out
     assert "nothing to install" in out
-    assert state.load(state.state_path())[0]["path"].endswith(
-        "python-tdd/SKILL.md")
+    assert recorded("specification-writer")["path"].endswith(
+        "specification-writer/SKILL.md")
 
 
 def test_install_older_version_shows_the_update_path(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
-    run(capsys, "install", "python-tdd", "-f")
-    target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    target = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
               / "SKILL.md")
-    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
-    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
+    body = registry.load_skills()["specification-writer"].skill_md.read_text(encoding="utf-8")
+    target.write_text(body.replace(f"version: {SPEC_WRITER_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
-    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
-    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
+    assert f"would update specification-writer 1.0.0 -> {SPEC_WRITER_VERSION} (vibe, global)" in out
+    assert f"updated specification-writer 1.0.0 -> {SPEC_WRITER_VERSION} (vibe, global)" in out
     assert target.read_text(encoding="utf-8") == body
-    assert state.load(state.state_path())[0]["version"] == TDD_VERSION
+    assert recorded("specification-writer")["version"] == SPEC_WRITER_VERSION
 
 
 def test_update_path_install_preserves_memories(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
-    run(capsys, "install", "python-tdd", "-f")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
                 / "MEMORIES.md")
     memories.write_text("precious\n", encoding="utf-8")
-    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["specification-writer"].skill_md.read_text(encoding="utf-8")
     target = memories.parent / "SKILL.md"
-    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
+    target.write_text(body.replace(f"version: {SPEC_WRITER_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
-    run(capsys, "install", "python-tdd")
+    run(capsys, "install", "specification-writer")
     assert memories.read_text(encoding="utf-8") == "precious\n"
 
 
@@ -367,10 +372,10 @@ def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
         raise AssertionError("force must not prompt")
 
     monkeypatch.setattr("builtins.input", fail)
-    code, out, _ = run(capsys, "install", "python-tdd", "--force")
+    code, out, _ = run(capsys, "install", "specification-writer", "--force")
     assert code == 0
-    assert "would install python-tdd" in out
-    assert f"installed python-tdd {TDD_VERSION}" in out
+    assert "would install specification-writer" in out
+    assert f"installed specification-writer {SPEC_WRITER_VERSION}" in out
 
 
 # --- draft colors (SPEC item 6.14)
@@ -379,10 +384,10 @@ def test_force_fresh_install_skips_the_prompt(config, capsys, monkeypatch):
 def test_install_draft_is_plain_without_color(config, capsys, monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
     assert "\x1b[" not in out
-    assert f"would install python-tdd {TDD_VERSION} (vibe, global)" in out
+    assert f"would install specification-writer {SPEC_WRITER_VERSION} (vibe, global)" in out
 
 
 def test_install_draft_colorizes_name_and_version(
@@ -390,10 +395,10 @@ def test_install_draft_colorizes_name_and_version(
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
-    assert f"{NAME_COLOR}python-tdd" in out
-    assert f"{VERSION_COLOR}{TDD_VERSION}" in out
+    assert f"{NAME_COLOR}specification-writer" in out
+    assert f"{VERSION_COLOR}{SPEC_WRITER_VERSION}" in out
 
 
 def test_update_path_draft_colorizes_the_installed_version(
@@ -401,21 +406,21 @@ def test_update_path_draft_colorizes_the_installed_version(
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
-    run(capsys, "install", "python-tdd", "-f")
-    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
-    target = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    body = registry.load_skills()["specification-writer"].skill_md.read_text(encoding="utf-8")
+    target = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
               / "SKILL.md")
-    target.write_text(body.replace(f"version: {TDD_VERSION}", "version: 1.0.0"),
+    target.write_text(body.replace(f"version: {SPEC_WRITER_VERSION}", "version: 1.0.0"),
                       encoding="utf-8")
-    code, out, _ = run(capsys, "install", "python-tdd")
+    code, out, _ = run(capsys, "install", "specification-writer")
     assert code == 0
     assert f"{CATEGORY_COLOR}1.0.0" in out
-    assert f"{VERSION_COLOR}{TDD_VERSION}" in out
-    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION}" in out
+    assert f"{VERSION_COLOR}{SPEC_WRITER_VERSION}" in out
+    assert f"updated specification-writer 1.0.0 -> {SPEC_WRITER_VERSION}" in out
 
 
 def test_short_force_flag_matches_long(config, capsys):
-    code, _out, _ = run(capsys, "install", "python-tdd", "-f")
+    code, _out, _ = run(capsys, "install", "specification-writer", "-f")
     assert code == 0
 
 
@@ -446,10 +451,10 @@ def test_unknown_category_word_with_install_exits_two(config, capsys):
 
 
 def test_update_skips_a_current_skill_without_prompting(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    code, out, err = run(capsys, "update", "python-tdd")
+    run(capsys, "install", "specification-writer", "-f")
+    code, out, err = run(capsys, "update", "specification-writer")
     assert code == 0  # SPEC item 7.9: same version, no prompt
-    assert f"python-tdd {TDD_VERSION} is already up to date" in out
+    assert f"specification-writer {SPEC_WRITER_VERSION} is already up to date" in out
     assert "proceed" not in err
     assert "nothing to update" in out
 
@@ -457,22 +462,22 @@ def test_update_skips_a_current_skill_without_prompting(config, capsys):
 def test_update_refreshes_installed_skills(config, capsys):
     path = state.state_path()
     skills_root = config.parent / "home" / ".vibe" / "skills"
-    state.save([{"name": "python-tdd", "version": "1.0.0", "harness": "vibe",
+    state.save([{"name": "specification-writer", "version": "1.0.0", "harness": "vibe",
                  "scope": "global",
-                 "path": str(skills_root / "python-tdd" / "SKILL.md"),
+                 "path": str(skills_root / "specification-writer" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
-    (skills_root / "python-tdd").mkdir(parents=True)
-    (skills_root / "python-tdd" / "SKILL.md").write_text("-old one-\n",
+    (skills_root / "specification-writer").mkdir(parents=True)
+    (skills_root / "specification-writer" / "SKILL.md").write_text("-old one-\n",
                                                          encoding="utf-8")
     code, out, _err = run(capsys, "update", "-f")
     assert code == 0
-    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
-    assert f"1.0.0 -> {TDD_VERSION}" in out
-    assert state.load(path)[0]["version"] == TDD_VERSION
-    installed = (skills_root / "python-tdd" / "SKILL.md").read_text(
+    assert f"would update specification-writer 1.0.0 -> {SPEC_WRITER_VERSION} (vibe, global)" in out
+    assert f"1.0.0 -> {SPEC_WRITER_VERSION}" in out
+    assert recorded("specification-writer", path)["version"] == SPEC_WRITER_VERSION
+    installed = (skills_root / "specification-writer" / "SKILL.md").read_text(
         encoding="utf-8")
     assert "-old one-" not in installed
-    assert installed == registry.load_skills()["python-tdd"].skill_md.read_text(
+    assert installed == registry.load_skills()["specification-writer"].skill_md.read_text(
         encoding="utf-8")
 
 
@@ -488,14 +493,14 @@ def _record_older_version(name, version="0.9.0"):
 
 def test_update_heals_a_legacy_nested_copy(config, capsys):
     skills_root = config.parent / "home" / ".vibe" / "skills"
-    run(capsys, "install", "python-tdd", "-f")
-    _record_older_version("python-tdd")
-    legacy = skills_root / "python-tdd" / "python-tdd"
-    shutil.copytree(registry.load_skills()["python-tdd"].source_dir, legacy)
+    run(capsys, "install", "specification-writer", "-f")
+    _record_older_version("specification-writer")
+    legacy = skills_root / "specification-writer" / "specification-writer"
+    shutil.copytree(registry.load_skills()["specification-writer"].source_dir, legacy)
     code, _, _ = run(capsys, "update", "-f")
     assert code == 0
     assert not legacy.exists()
-    assert (skills_root / "python-tdd" / "SKILL.md").is_file()
+    assert (skills_root / "specification-writer" / "SKILL.md").is_file()
 
 
 def test_update_nothing_installed(config, capsys):
@@ -517,33 +522,33 @@ def test_update_warns_for_unbundled_skill(config, capsys):
 def test_update_reinstalls_a_missing_target(config, capsys, tmp_path):
     path = state.state_path()
     skills_root = config.parent / "home" / ".vibe" / "skills"
-    state.save([{"name": "python-tdd", "version": "1.1.0", "harness": "vibe",
+    state.save([{"name": "specification-writer", "version": "1.1.0", "harness": "vibe",
                  "scope": "global",
-                 "path": str(skills_root / "python-tdd" / "SKILL.md"),
+                 "path": str(skills_root / "specification-writer" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update", "-f")
     assert code == 0
-    assert f"would reinstall python-tdd {TDD_VERSION} (vibe, global)" in out
-    assert f"1.1.0 -> {TDD_VERSION}" in out
-    assert (skills_root / "python-tdd" / "SKILL.md").is_file()
+    assert f"would reinstall specification-writer {SPEC_WRITER_VERSION} (vibe, global)" in out
+    assert f"1.1.0 -> {SPEC_WRITER_VERSION}" in out
+    assert (skills_root / "specification-writer" / "SKILL.md").is_file()
 
 
 def test_update_named_skill_only(config, capsys, monkeypatch):
     path = state.state_path()
     skills_root = config.parent / "home" / ".vibe" / "skills"
     entries = []
-    for name, old in (("python-tdd", "1.0.0"), ("memory", "1.0.0")):
+    for name, old in (("specification-writer", "1.0.0"), ("memory", "1.0.0")):
         entries.append({"name": name, "version": old, "harness": "vibe",
                         "scope": "global",
                         "path": str(skills_root / name / "SKILL.md"),
                         "installed": "2026-01-01"})
     state.save(entries, path)
-    code, out, _ = run(capsys, "update", "--no-deps", "python-tdd", "-f")
+    code, out, _ = run(capsys, "update", "--no-deps", "specification-writer", "-f")
     assert code == 0
-    assert f"updated python-tdd 1.0.0 -> {TDD_VERSION}" in out
+    assert f"updated specification-writer 1.0.0 -> {SPEC_WRITER_VERSION}" in out
     assert "memory" not in out
     versions = {e["name"]: e["version"] for e in state.load(path)}
-    assert versions == {"python-tdd": TDD_VERSION, "memory": "1.0.0"}  # untouched
+    assert versions == {"specification-writer": SPEC_WRITER_VERSION, "memory": "1.0.0"}  # untouched
 
 
 def test_update_named_unknown_exits_two(config, capsys):
@@ -559,16 +564,16 @@ def test_update_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
     path = state.state_path()
     skills_root = config.parent / "home" / ".vibe" / "skills"
-    state.save([{"name": "python-tdd", "version": "1.0.0", "harness": "vibe",
+    state.save([{"name": "specification-writer", "version": "1.0.0", "harness": "vibe",
                  "scope": "global",
-                 "path": str(skills_root / "python-tdd" / "SKILL.md"),
+                 "path": str(skills_root / "specification-writer" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
-    (skills_root / "python-tdd").mkdir(parents=True)
-    old = skills_root / "python-tdd" / "SKILL.md"
+    (skills_root / "specification-writer").mkdir(parents=True)
+    old = skills_root / "specification-writer" / "SKILL.md"
     old.write_text("-old one-\n", encoding="utf-8")
     code, out, err = run(capsys, "update", "--no-deps")
     assert code == 0
-    assert f"would update python-tdd 1.0.0 -> {TDD_VERSION} (vibe, global)" in out
+    assert f"would update specification-writer 1.0.0 -> {SPEC_WRITER_VERSION} (vibe, global)" in out
     assert "aborted" in out
     assert "proceed with 1 update(s)? [Y/n]" in err
     assert old.read_text(encoding="utf-8") == "-old one-\n"
@@ -578,14 +583,14 @@ def test_update_prompt_no_aborts_without_writing(config, capsys, monkeypatch):
 def test_update_prompt_default_is_yes(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     path = state.state_path()
-    state.save([{"name": "python-tdd", "version": "1.1.0", "harness": "vibe",
+    state.save([{"name": "specification-writer", "version": "1.1.0", "harness": "vibe",
                  "scope": "global",
                  "path": str(config.parent / "home" / ".vibe" / "skills"
-                             / "python-tdd" / "SKILL.md"),
+                             / "specification-writer" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update")
     assert code == 0
-    assert f"updated python-tdd 1.1.0 -> {TDD_VERSION}" in out
+    assert f"updated specification-writer 1.1.0 -> {SPEC_WRITER_VERSION}" in out
 
 
 def test_update_force_skips_the_prompt(config, capsys, monkeypatch):
@@ -594,14 +599,14 @@ def test_update_force_skips_the_prompt(config, capsys, monkeypatch):
 
     monkeypatch.setattr("builtins.input", fail)
     path = state.state_path()
-    state.save([{"name": "python-tdd", "version": "1.1.0", "harness": "vibe",
+    state.save([{"name": "specification-writer", "version": "1.1.0", "harness": "vibe",
                  "scope": "global",
                  "path": str(config.parent / "home" / ".vibe" / "skills"
-                             / "python-tdd" / "SKILL.md"),
+                             / "specification-writer" / "SKILL.md"),
                  "installed": "2026-01-01"}], path)
     code, out, _ = run(capsys, "update", "--force")
     assert code == 0
-    assert f"updated python-tdd 1.1.0 -> {TDD_VERSION}" in out
+    assert f"updated specification-writer 1.1.0 -> {SPEC_WRITER_VERSION}" in out
 
 
 def test_update_with_no_bundled_target_prompts_nothing(config, capsys):
@@ -625,13 +630,13 @@ def test_list_with_nothing_installed(config, capsys):
 
 
 def test_list_shows_tracked_and_untracked(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "specification-writer", "-f")
     untracked = (config.parent / "home" / ".vibe" / "skills" / "memory")
     shutil.copytree(registry.load_skills()["memory"].source_dir, untracked)
     code, out, _ = run(capsys, "list")
     assert code == 0
-    assert "python-tdd" in out and "builtin" in out
-    assert "builtin.python-tdd" in out  # the id of a bundled install (6.17.1)
+    assert "specification-writer" in out and "builtin" in out
+    assert "builtin.specification-writer" in out  # the id of a bundled install (6.17.1)
     assert "memory" in out and "untracked" in out
     assert str(untracked) in out
 
@@ -653,11 +658,11 @@ def test_list_includes_project_scope_installs(config, capsys, tmp_path,
     work = tmp_path / "work"
     work.mkdir()
     monkeypatch.chdir(work)
-    run(capsys, "install", "python-tdd", "--project", "-f")
+    run(capsys, "install", "specification-writer", "--project", "-f")
     code, out, _ = run(capsys, "list")
     assert code == 0
-    assert "python-tdd" in out
-    assert str(work / ".vibe" / "skills" / "python-tdd") in out
+    assert "specification-writer" in out
+    assert str(work / ".vibe" / "skills" / "specification-writer") in out
 
 
 def test_list_skips_dirs_without_a_valid_skill_md(config, capsys):
@@ -773,25 +778,26 @@ def test_edit_source_editor_that_cannot_launch_exits_two(
 
 
 def test_state_entries_unique_by_scope(config, capsys, tmp_path, monkeypatch):
-    run(capsys, "install", "--no-deps", "python-tdd", "-f")
+    run(capsys, "install", "--no-deps", "specification-writer", "-f")
     work = tmp_path / "work2"
     work.mkdir()
     monkeypatch.chdir(work)
-    run(capsys, "install", "--no-deps", "python-tdd", "--project", "-f")
+    run(capsys, "install", "--no-deps", "specification-writer", "--project", "-f")
     entries = state.load(state.state_path())
     assert sorted(e["scope"] for e in entries) == ["global", "project"]
 
 
 def test_installed_json_is_plain_json(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "specification-writer", "-f")
     data = json.loads(state.state_path().read_text(encoding="utf-8"))
     assert set(data) == {"schema", "skills"}  # schema 2 (audit 3.1)
     assert data["schema"] == state.SCHEMA
     assert {"name", "version", "harness", "scope", "path", "source", "id",
             "protected", "installed", "files", "content_sha256"} <= set(data["skills"][0])
-    assert data["skills"][0]["source"] == "builtin"  # SPEC item 14.5
-    assert data["skills"][0]["id"] == "builtin.python-tdd"
-    assert data["skills"][0]["protected"] == ["MEMORIES.md"]  # 8.2, 14.2.1
+    row = next(e for e in data["skills"] if e["name"] == "specification-writer")
+    assert row["source"] == "builtin"  # SPEC item 14.5
+    assert row["id"] == "builtin.specification-writer"
+    assert row["protected"] == ["MEMORIES.md"]  # 8.2, 14.2.1
 
 
 # --- uninstall (SPEC items 6.6, 6.7, 8.4)
@@ -799,11 +805,11 @@ def test_installed_json_is_plain_json(config, capsys):
 
 def test_uninstall_removes_skill_and_state(config, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18 prompt
-    run(capsys, "install", "--no-deps", "python-tdd", "-f")
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
-    code, out, _ = run(capsys, "uninstall", "python-tdd")
+    run(capsys, "install", "--no-deps", "specification-writer", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
+    code, out, _ = run(capsys, "uninstall", "specification-writer")
     assert code == 0
-    assert f"removed python-tdd {TDD_VERSION} (vibe, global)" in out
+    assert f"removed specification-writer {SPEC_WRITER_VERSION} (vibe, global)" in out
     assert not target.exists()
     assert state.load(state.state_path()) == []
 
@@ -813,15 +819,15 @@ def test_uninstall_project_scoped(config, capsys, tmp_path, monkeypatch):
     work.mkdir()
     monkeypatch.chdir(work)
     monkeypatch.setattr("builtins.input", lambda prompt: "o")  # 6.18
-    run(capsys, "install", "--no-deps", "python-tdd", "--project", "-f")
-    code, _, _ = run(capsys, "uninstall", "python-tdd", "--project")
+    run(capsys, "install", "--no-deps", "specification-writer", "--project", "-f")
+    code, _, _ = run(capsys, "uninstall", "specification-writer", "--project")
     assert code == 0
-    assert not (work / ".vibe" / "skills" / "python-tdd").exists()
+    assert not (work / ".vibe" / "skills" / "specification-writer").exists()
     assert state.load(state.state_path()) == []
 
 
 def test_uninstall_needs_the_skill_installed(config, capsys):
-    code, _, err = run(capsys, "uninstall", "python-tdd")
+    code, _, err = run(capsys, "uninstall", "specification-writer")
     assert code == 2
     assert "not installed" in err
 
@@ -838,8 +844,8 @@ def test_uninstall_refuses_a_non_skill_directory(config, capsys):
 
 
 def test_uninstall_refuses_a_name_mismatch(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    target_dir = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    target_dir = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
     other = target_dir.parent / "other-name"
     other.mkdir()
     shutil.copytree(target_dir, other, dirs_exist_ok=True)
@@ -850,11 +856,11 @@ def test_uninstall_refuses_a_name_mismatch(config, capsys):
 
 
 def test_uninstall_works_without_a_state_entry(config, capsys):
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
     target.mkdir(parents=True)
-    body = registry.load_skills()["python-tdd"].skill_md.read_text(encoding="utf-8")
+    body = registry.load_skills()["specification-writer"].skill_md.read_text(encoding="utf-8")
     (target / "SKILL.md").write_text(body, encoding="utf-8")
-    code, out, _ = run(capsys, "uninstall", "python-tdd")
+    code, out, _ = run(capsys, "uninstall", "specification-writer")
     assert code == 0
     assert "removed" in out
     assert not target.exists()
@@ -880,55 +886,55 @@ def test_every_bundled_skill_ships_a_memory_template():
 
 
 def test_install_adds_the_memory_template(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
                 / "MEMORIES.md")
     assert memories.is_file()
-    assert "python-tdd Memories" in memories.read_text(encoding="utf-8")
+    assert "specification-writer Memories" in memories.read_text(encoding="utf-8")
 
 
 def test_reinstall_preserves_a_locally_edited_memory(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
                 / "MEMORIES.md")
     memories.write_text("my precious local notes\n", encoding="utf-8")
-    code, _, _ = run(capsys, "install", "python-tdd", "--force")
+    code, _, _ = run(capsys, "install", "specification-writer", "--force")
     assert code == 0
     assert memories.read_text(encoding="utf-8") == "my precious local notes\n"
 
 
 def test_update_preserves_a_locally_edited_memory(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
                 / "MEMORIES.md")
     memories.write_text("keep me\n", encoding="utf-8")
     state_path = state.state_path()
     entries = state.load(state_path)
-    entries[0]["version"] = "1.0.0"
+    next(e for e in entries if e["name"] == "specification-writer")["version"] = "1.0.0"
     state.save(entries, state_path)
     run(capsys, "update", "-f")
     assert memories.read_text(encoding="utf-8") == "keep me\n"
-    assert state.load(state_path)[0]["version"] == TDD_VERSION
+    assert recorded("specification-writer", state_path)["version"] == SPEC_WRITER_VERSION
 
 
 def test_update_adds_a_missing_memory_file(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")
-    _record_older_version("python-tdd")
-    memories = (config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "specification-writer", "-f")
+    _record_older_version("specification-writer")
+    memories = (config.parent / "home" / ".vibe" / "skills" / "specification-writer"
                 / "MEMORIES.md")
     memories.unlink()
     run(capsys, "update", "-f")
     assert memories.is_file()
-    assert "python-tdd Memories" in memories.read_text(encoding="utf-8")
+    assert "specification-writer Memories" in memories.read_text(encoding="utf-8")
 
 
 def test_uninstall_keeps_protected_files_by_default(config, capsys,
                                                     monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
-    run(capsys, "install", "--no-deps", "python-tdd", "-f")
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
+    run(capsys, "install", "--no-deps", "specification-writer", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
     memories = target / "MEMORIES.md"
-    code, out, err = run(capsys, "uninstall", "python-tdd")
+    code, out, err = run(capsys, "uninstall", "specification-writer")
     assert code == 0
     assert "uninstalling would wipe" in err  # SPEC item 6.18 prompt
     assert "kept MEMORIES.md -> " in out
@@ -943,9 +949,9 @@ def test_uninstall_prompt_eof_keeps_protected_files(config, capsys,
         raise EOFError
 
     monkeypatch.setattr("builtins.input", eof)
-    run(capsys, "install", "python-tdd", "-f")
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
-    code, _, _ = run(capsys, "uninstall", "python-tdd")
+    run(capsys, "install", "specification-writer", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
+    code, _, _ = run(capsys, "uninstall", "specification-writer")
     assert code == 0
     assert (target / "MEMORIES.md").is_file()  # 6.18.1: EOF keeps
     assert not (target / "SKILL.md").exists()
@@ -954,9 +960,9 @@ def test_uninstall_prompt_eof_keeps_protected_files(config, capsys,
 def test_uninstall_overwrite_answer_wipes_protected_files(config, capsys,
                                                           monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "o")
-    run(capsys, "install", "--no-deps", "python-tdd", "-f")
-    target = config.parent / "home" / ".vibe" / "skills" / "python-tdd"
-    code, _out, _ = run(capsys, "uninstall", "python-tdd")
+    run(capsys, "install", "--no-deps", "specification-writer", "-f")
+    target = config.parent / "home" / ".vibe" / "skills" / "specification-writer"
+    code, _out, _ = run(capsys, "uninstall", "specification-writer")
     assert code == 0
     assert not target.exists()  # nothing of the skill survives
     assert state.load(state.state_path()) == []
@@ -1151,12 +1157,12 @@ def test_list_does_not_double_count_home_as_project(config, capsys,
     home = config.parent / "home"
     home.mkdir()  # project_dir == global_dir from here
     monkeypatch.chdir(home)
-    run(capsys, "install", "python-tdd", "-f")
+    run(capsys, "install", "specification-writer", "-f")
     code, out, _ = run(capsys, "list")
     assert code == 0
     assert "untracked" not in out
-    assert "python-tdd" in out and "builtin" in out
-    assert out.count("/.vibe/skills/python-tdd") == 1
+    assert "specification-writer" in out and "builtin" in out
+    assert out.count("/.vibe/skills/specification-writer") == 1
 
 
 def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
@@ -1183,33 +1189,33 @@ def test_list_includes_a_nonstandard_skill_md(config, capsys, tmp_path,
 def test_bare_install_targets_every_detected_harness(config, capsys):
     (config.parent / "claude-home" / ".claude").mkdir(parents=True)  # detected
     (config.parent / "home" / ".vibe").mkdir(parents=True)  # detected too
-    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    code, _, err = run(capsys, "install", "specification-writer", "-f")
     assert code == 0, err
-    assert (config.parent / "home" / ".vibe" / "skills" / "python-tdd" / "SKILL.md").is_file()
-    assert (config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
+    assert (config.parent / "home" / ".vibe" / "skills" / "specification-writer" / "SKILL.md").is_file()
+    assert (config.parent / "claude-home" / ".claude" / "skills" / "specification-writer"
             / "SKILL.md").is_file()
 
 
 def test_list_shows_one_row_per_skill_with_every_path(config, capsys):
-    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    run(capsys, "install", "specification-writer", "-f", "--harness", "all")
     code, out, _ = run(capsys, "list")
     assert code == 0
-    table_rows = [line for line in out.splitlines() if line.startswith("builtin.python-tdd")]
+    table_rows = [line for line in out.splitlines() if line.startswith("builtin.specification-writer")]
     assert len(table_rows) == 1
-    assert str(config.parent / "home" / ".vibe" / "skills" / "python-tdd") in out
-    assert str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd") in out
+    assert str(config.parent / "home" / ".vibe" / "skills" / "specification-writer") in out
+    assert str(config.parent / "claude-home" / ".claude" / "skills" / "specification-writer") in out
 
 
 def test_list_json_keeps_one_entry_per_install(config, capsys):
-    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    run(capsys, "install", "specification-writer", "-f", "--harness", "all")
     code, out, _ = run(capsys, "list", "--json")
     assert code == 0
-    rows = [row for row in json.loads(out) if row["name"] == "python-tdd"]
+    rows = [row for row in json.loads(out) if row["name"] == "specification-writer"]
     assert len(rows) == len(harnesses.HARNESS_REGISTRY)  # one per harness
 
 
 def test_list_gives_each_version_its_own_row(config, capsys):
-    run(capsys, "install", "python-tdd", "-f", "--harness", "all")
+    run(capsys, "install", "specification-writer", "-f", "--harness", "all")
     entries = state.load(state.state_path())
     for entry in entries:  # the claude-code copy is one version behind
         if entry["harness"] == "claude-code":
@@ -1217,38 +1223,38 @@ def test_list_gives_each_version_its_own_row(config, capsys):
     state.save(entries, state.state_path())
     code, out, _ = run(capsys, "list")
     assert code == 0
-    table_rows = [line for line in out.splitlines() if line.startswith("builtin.python-tdd")]
+    table_rows = [line for line in out.splitlines() if line.startswith("builtin.specification-writer")]
     assert len(table_rows) == 1  # one entry per skill, whatever the versions
     assert "mixed" in table_rows[0]  # the version column says the installs differ
-    claude = str(config.parent / "claude-home" / ".claude" / "skills" / "python-tdd")
-    vibe = str(config.parent / "home" / ".vibe" / "skills" / "python-tdd")
+    claude = str(config.parent / "claude-home" / ".claude" / "skills" / "specification-writer")
+    vibe = str(config.parent / "home" / ".vibe" / "skills" / "specification-writer")
     assert f"claude-code 0.0.1 {claude}" in out  # harness and version inline
-    assert f"vibe {TDD_VERSION} {vibe}" in out
+    assert f"vibe {SPEC_WRITER_VERSION} {vibe}" in out
 
 
 def test_list_one_entry_when_one_harness_is_untracked(config, capsys):
-    run(capsys, "install", "python-tdd", "-f")  # tracked for vibe
-    claude = config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
-    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "python-tdd", claude)
+    run(capsys, "install", "specification-writer", "-f")  # tracked for vibe
+    claude = config.parent / "claude-home" / ".claude" / "skills" / "specification-writer"
+    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "specification-writer", claude)
     code, out, _ = run(capsys, "list")
     assert code == 0
-    table_rows = [line for line in out.splitlines() if line.startswith("python-tdd")]
+    table_rows = [line for line in out.splitlines() if line.startswith("specification-writer")]
     assert len(table_rows) == 1
-    assert f"claude-code {TDD_VERSION} {claude}" in out
+    assert f"claude-code {SPEC_WRITER_VERSION} {claude}" in out
 
 
 
 def test_up_to_date_install_on_disk_is_recorded(config, capsys):
     # a copy already in place with no state entry, as after a manual copy
-    run(capsys, "install", "--no-deps", "python-tdd", "-f")
-    claude = config.parent / "claude-home" / ".claude" / "skills" / "python-tdd"
-    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "python-tdd", claude)
-    code, out, _ = run(capsys, "install", "--no-deps", "python-tdd", "-f", "--harness", "claude-code")
+    run(capsys, "install", "--no-deps", "specification-writer", "-f")
+    claude = config.parent / "claude-home" / ".claude" / "skills" / "specification-writer"
+    shutil.copytree(config.parent / "home" / ".vibe" / "skills" / "specification-writer", claude)
+    code, out, _ = run(capsys, "install", "--no-deps", "specification-writer", "-f", "--harness", "claude-code")
     assert code == 0
     assert "already up to date (claude-code, global)" in out
     recorded = [entry for entry in state.load(state.state_path())
                 if entry["harness"] == "claude-code"]
-    assert len(recorded) == 1 and recorded[0]["name"] == "python-tdd"
+    assert len(recorded) == 1 and recorded[0]["name"] == "specification-writer"
     code, out, _ = run(capsys, "list")
     assert "untracked" not in out
 
@@ -1256,30 +1262,31 @@ def test_up_to_date_install_on_disk_is_recorded(config, capsys):
 def test_list_cuts_a_long_install_path_to_the_width(config, capsys, monkeypatch):
     monkeypatch.setenv("COLUMNS", "60")
     (config.parent / "claude-home" / ".claude").mkdir(parents=True)
-    run(capsys, "install", "python-tdd", "-f", "--harness", "claude-code")
+    run(capsys, "install", "--no-deps", "specification-writer", "-f",
+        "--harness", "claude-code")
     code, out, _ = run(capsys, "list")
     assert code == 0
     line = next(line for line in out.splitlines() if line.startswith("        claude-code"))
     assert len(line) <= 60
-    assert line.startswith(f"        claude-code {TDD_VERSION} ...")
-    assert line.endswith("/.claude/skills/python-tdd")
+    assert line.startswith(f"        claude-code {SPEC_WRITER_VERSION} ...")
+    assert line.endswith("/skills/specification-writer")
 
 
 def test_bare_install_detects_chatgpt(config, capsys):
     harnesses.HARNESS_REGISTRY["chatgpt"].home = config.parent / "chatgpt-home"
     (config.parent / "chatgpt-home" / ".codex").mkdir(parents=True)  # detected
-    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    code, _, err = run(capsys, "install", "specification-writer", "-f")
     assert code == 0, err
-    assert (config.parent / "chatgpt-home" / ".codex" / "skills" / "python-tdd"
+    assert (config.parent / "chatgpt-home" / ".codex" / "skills" / "specification-writer"
             / "SKILL.md").is_file()
 
 
 def test_bare_install_detects_hermes(config, capsys):
     harnesses.HARNESS_REGISTRY["hermes"].home = config.parent / "hermes-home"
     (config.parent / "hermes-home" / ".hermes").mkdir(parents=True)  # detected
-    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    code, _, err = run(capsys, "install", "specification-writer", "-f")
     assert code == 0, err
-    assert (config.parent / "hermes-home" / ".hermes" / "skills" / "python-tdd"
+    assert (config.parent / "hermes-home" / ".hermes" / "skills" / "specification-writer"
             / "SKILL.md").is_file()
 
 
@@ -1288,18 +1295,18 @@ def test_bare_install_detects_gemini_and_antigravity(config, capsys):
     harnesses.HARNESS_REGISTRY["antigravity"].home = config.parent / "antigravity-home"
     (config.parent / "gemini-home" / ".gemini").mkdir(parents=True)
     (config.parent / "antigravity-home" / ".gemini" / "config").mkdir(parents=True)
-    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    code, _, err = run(capsys, "install", "specification-writer", "-f")
     assert code == 0, err
-    assert (config.parent / "gemini-home" / ".gemini" / "skills" / "python-tdd"
+    assert (config.parent / "gemini-home" / ".gemini" / "skills" / "specification-writer"
             / "SKILL.md").is_file()
     assert (config.parent / "antigravity-home" / ".gemini" / "config" / "skills"
-            / "python-tdd" / "SKILL.md").is_file()
+            / "specification-writer" / "SKILL.md").is_file()
 
 
 def test_bare_install_detects_copilot(config, capsys):
     harnesses.HARNESS_REGISTRY["copilot"].home = config.parent / "copilot-home"
     (config.parent / "copilot-home" / ".copilot").mkdir(parents=True)  # detected
-    code, _, err = run(capsys, "install", "python-tdd", "-f")
+    code, _, err = run(capsys, "install", "specification-writer", "-f")
     assert code == 0, err
-    assert (config.parent / "copilot-home" / ".copilot" / "skills" / "python-tdd"
+    assert (config.parent / "copilot-home" / ".copilot" / "skills" / "specification-writer"
             / "SKILL.md").is_file()

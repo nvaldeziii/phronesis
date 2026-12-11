@@ -1157,7 +1157,7 @@ contract).
 
 - **17.4.1** Front matter: category `development`, no dependencies.
   It reads whatever language skill the project uses, such as
-  python-tdd, but does not require one.
+  python-developer or rust-developer, but does not require one.
 - **17.4.2** Trigger: an `implementation-spec.md` exists at the project
   root, or the user asks to implement the plan.
 - **17.4.3** Start by reading `implementation-spec.md` and the

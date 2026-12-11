@@ -3,9 +3,9 @@ import phronesis.formatting as fmt
 
 
 class FakeSkill:
-    def __init__(self, description, source="builtin", id="builtin.python-tdd",
+    def __init__(self, description, source="builtin", id="builtin.specification-writer",
                  dependencies=()):
-        self.name = "python-tdd"
+        self.name = "specification-writer"
         self.version = "1.2.0"
         self.category = "development"
         self.source = source
@@ -35,9 +35,9 @@ def test_table_header_and_row(monkeypatch):
     lines = out.splitlines()
     assert lines[0] == "Phronesis Version: 0.1.0"
     assert lines[1] == ""
-    assert lines[2] == ("id                  version  category")
-    assert lines[3] == ("------------------  -------  " + "-" * 11)
-    assert lines[4] == "builtin.python-tdd  1.2.0    development"
+    assert lines[2] == ("id                            version  category")
+    assert lines[3] == ("----------------------------  -------  " + "-" * 11)
+    assert lines[4] == "builtin.specification-writer  1.2.0    development"
     assert lines[5] == fmt.DESCRIPTION_INDENT + "a description"
     assert all(line == line.rstrip() for line in lines)  # no trailing spaces
 
@@ -108,8 +108,8 @@ def test_show_mode_keeps_the_full_requires_line(monkeypatch):
 def test_id_cell_colorizes_the_name_part(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    cell = fmt.id_cell("builtin.python-tdd", 19)
-    assert cell == ("builtin.\033[32mpython-tdd \033[0m")
+    cell = fmt.id_cell("builtin.specification-writer", 29)
+    assert cell == ("builtin.\033[32mspecification-writer \033[0m")
 
 
 def test_id_cell_bare_id_is_all_green(monkeypatch):

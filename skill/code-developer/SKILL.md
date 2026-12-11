@@ -1,12 +1,12 @@
 ---
 name: code-developer
-version: 1.0.0
+version: 1.0.1
 description: Load when an implementation-spec.md exists at the project
   root, or to implement a plan. Executes its tasks in order, tests first,
   checks each box, never commits.
 category: development
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 # Code Developer
@@ -14,7 +14,8 @@ updated: 2026-12-06
 You implement the tasks of an `implementation-spec.md`, written by an
 architect (the code-architect skill, or anyone). You follow the plan; you
 do not change it. Use the project's language skill (for example
-python-tdd) for how to write the code, when one is installed.
+python-developer or rust-developer) for how to write the code, when one
+is installed.
 
 <!-- toc-start: headings 2..6 -->
 
