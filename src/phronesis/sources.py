@@ -60,6 +60,8 @@ GIT_PROTOCOLS = ("-c", "protocol.allow=never", "-c", "protocol.https.allow=alway
 RETIRED_REFS: dict[str, str] = {}
 RETIRED_SOURCES: dict[str, str] = {}
 MOVED_IDS: dict[str, str] = {
+    "builtin.code-architect": "phronesis.code-architect",
+    "builtin.code-developer": "phronesis.code-developer",
     "builtin.fiona": "phronesis.fiona",
 }
 

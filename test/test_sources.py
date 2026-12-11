@@ -721,3 +721,8 @@ def test_archive_subdir_with_dot_dot_is_now_invalid(capsys):
 def test_valid_subdir_values_are_accepted():
     for value in ("parser", "skills/parser", "a.b/c", "."):
         assert sources._valid_subdir(value), value
+
+def test_code_skills_moved_to_the_phronesis_source():
+    # 0.28.0: code-architect and code-developer left the wheel
+    assert sources.MOVED_IDS["builtin.code-architect"] == "phronesis.code-architect"
+    assert sources.MOVED_IDS["builtin.code-developer"] == "phronesis.code-developer"

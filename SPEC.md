@@ -1231,8 +1231,9 @@ implemented and tested.
       not be builtin"). It lives in the fiona-assistant repository,
       beside the CLI it describes. The phronesis-skills feed lists it as
       `phronesis.fiona` with an `install.url` that points there (item
-      14.2.2.3). The bundled skills are code-architect, code-developer,
-      memory, sectionize-markdown, and specification-writer.
+      14.2.2.3). The bundled skills are memory, sectionize-markdown, and
+      specification-writer; code-architect and code-developer moved to
+      the phronesis source in 0.28.0 the same way.
     - **14.12.4.2** `phronesis install builtin.fiona` resolves through item
       14.12.3 to `phronesis.fiona` with the moved-id note. A bare `fiona`
       matches `phronesis.fiona` by name, like any skill name, and prints

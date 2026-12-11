@@ -145,8 +145,6 @@ phronesis/
 
 | Skill | Version | Category | Purpose |
 | --- | --- | --- | --- |
-| [code-architect](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/code-architect/SKILL.md) | 1.0.1 | development | Plan a feature in specification.md and implementation-spec.md, review the developer's tasks, make the single commit |
-| [code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/code-developer/SKILL.md) | 1.0.1 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit |
 | [memory](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/memory/SKILL.md) | 1.1.0 | productivity | Give a skill its own MEMORIES.md beside its SKILL.md |
 | [sectionize-markdown](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/sectionize-markdown/SKILL.md) | 1.2.1 | documentation | Number headings and list items so each rule can be cited |
 | [specification-writer](https://gitea.nolivaldeziii.com/nvaldez/phronesis/src/branch/main/skill/specification-writer/SKILL.md) | 2.0.0 | documentation | Write structured, maintainable specification.md files |
@@ -161,8 +159,9 @@ release tag in that repository's feed; the version column is that tag:
 
 | Skill | Id | Version | Category | Purpose |
 | --- | --- | --- | --- | --- |
-| code-developer | [phronesis.code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-developer/SKILL.md) | 1.1.1 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit; leave non-blocking notes for the architect |
-| code-reviewer | [phronesis.code-reviewer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-reviewer/SKILL.md) | 0.2.0 | development | Review an implementation for bugs, security, reliability, maintainability, and project health; verify each finding; write review_code.md |
+| code-architect | [phronesis.code-architect](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-architect/SKILL.md) | 1.1.0 | development | Plan a feature in specification.md and implementation-spec.md, review the developer's tasks, make the only commit; load the repository's rules and only the language skills needed |
+| code-developer | [phronesis.code-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-developer/SKILL.md) | 1.2.0 | development | Implement the tasks of implementation-spec.md in order, tests first, check each box, never commit; leave non-blocking notes for the architect |
+| code-reviewer | [phronesis.code-reviewer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/code-reviewer/SKILL.md) | 0.3.0 | development | Review an implementation for bugs, security, reliability, maintainability, and project health; verify each finding; write review_code.md |
 | fiona | [phronesis.fiona](https://gitea.nolivaldeziii.com/nvaldez/fiona-assistant/src/tag/fiona-skill/v2.3.0/src/fiona/data/skills/fiona/SKILL.md) | 2.3.0 | productivity | Operate an llm-wiki with the fiona-assistant CLI |
 | linux-server-hardening | [phronesis.linux-server-hardening](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/linux-server-hardening/SKILL.md) | 1.3.0 | security | Audit a Linux server read-only (daedalus audit, Lynis), report the findings, harden only what the user approves |
 | python-developer | [phronesis.python-developer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/python-developer/SKILL.md) | 0.1.0 | development | Python work, test first: repository rules first, then uv, pytest, ruff, type hints, hypothesis, coverage; requires test-driven-development |
@@ -173,12 +172,10 @@ release tag in that repository's feed; the version column is that tag:
 | ux-reviewer | [phronesis.ux-reviewer](https://gitea.nolivaldeziii.com/nvaldez/phronesis-skills/src/branch/main/ux-reviewer/SKILL.md) | 0.2.0 | design | Review the user experience of a product, flow, or CLI: walk real tasks, check usability heuristics, find friction; write review_ux.md |
 
 Install one with its id, for example
-`phronesis install phronesis.linux-server-hardening`. `code-developer`
-is in both sources: `builtin.code-developer` (above) and the newer
-`phronesis.code-developer`; install the one you want by its id. The
+`phronesis install phronesis.linux-server-hardening`. The
 `fiona` skill's files live in the fiona-assistant repository, beside
-the CLI it describes; an installed `builtin.fiona` moves to
-`phronesis.fiona` on the next run.
+the CLI it describes. An installed `builtin.fiona`, `builtin.code-architect`
+or `builtin.code-developer` moves to its `phronesis.` id on the next run.
 Remove the default source with `phronesis source remove phronesis`; a
 file that holds only the builtin row stays builtin only.
 

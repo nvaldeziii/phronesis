@@ -74,8 +74,7 @@ def test_skill_id_is_the_builtin_group_plus_name():
 
 
 def test_skills_in_category_filters_by_label():
-    assert set(registry.skills_in_category("development")) == {
-        "code-architect", "code-developer"}
+    assert set(registry.skills_in_category("development")) == set()
     assert set(registry.skills_in_category("documentation")) == {
         "sectionize-markdown", "specification-writer"}
     assert registry.skills_in_category("security") == {}

@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.27.0
+version: 0.28.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,23 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.28.0
+
+### Removed
+
+- Bundled skills `code-architect` and `code-developer`. They live in
+  the phronesis source as `phronesis.code-architect` 1.1.0 and
+  `phronesis.code-developer` 1.2.0 (`phronesis.code-reviewer` 0.3.0 is
+  there too). All three depend on `phronesis.test-driven-development`,
+  `phronesis.python-developer` and `phronesis.rust-developer`, and load
+  only the language skill the project uses. A bundled skill cannot
+  depend on a source skill (SPEC 16.10), so they had to leave the wheel.
+
+### Changed
+
+- `MOVED_IDS`: `builtin.code-architect` and `builtin.code-developer`
+  move to their `phronesis.` ids on the next run, as `builtin.fiona` did.
 
 ## 0.27.0
 

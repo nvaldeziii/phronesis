@@ -442,7 +442,7 @@ def test_all_is_not_an_install_word(config, capsys):
 
 
 def test_unknown_category_word_with_install_exits_two(config, capsys):
-    code, _, err = run(capsys, "install", "developmint")
+    code, _, err = run(capsys, "install", "documentaton")
     assert code == 2
     assert "did you mean" in err
 
