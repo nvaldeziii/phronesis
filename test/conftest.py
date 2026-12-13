@@ -45,3 +45,9 @@ def no_default_git(monkeypatch):
         return real_git(arguments, what, cwd=cwd, url=url)
 
     monkeypatch.setattr(sources, "_git", guarded)
+
+
+@pytest.fixture(autouse=True)
+def clear_run_checkouts():
+    """Each test is its own run: no checkout carries over (SPEC item 15.16)."""
+    sources.RUN_CHECKOUTS.clear()

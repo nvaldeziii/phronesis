@@ -1,14 +1,16 @@
 """CLI tests: catalog, search, show, install, update, uninstall, list,
 source add and source edit, init (SPEC sections 3, 6, 7, 13,
 package-manager grammar)."""
+import io
 import json
 import pathlib
+import re
 import shutil
 import sys
 
 import pytest
 
-from phronesis import cli, harnesses, registry, state
+from phronesis import cli, harnesses, registry, sources, state
 from phronesis.formatting import CATEGORY_COLOR, NAME_COLOR, VERSION_COLOR
 
 # the bundled skill's live version, so a skill bump needs no test edits
@@ -1310,3 +1312,103 @@ def test_bare_install_detects_copilot(config, capsys):
     assert code == 0, err
     assert (config.parent / "copilot-home" / ".copilot" / "skills" / "specification-writer"
             / "SKILL.md").is_file()
+
+
+# --- progress (SPEC item 3.13)
+
+
+class FakeTerminal(io.StringIO):
+    """A stderr that claims to be a terminal."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+def _update_on_a_terminal(capsys, monkeypatch, *argv):
+    terminal = FakeTerminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+    code = cli.main(["update", *argv])
+    return code, capsys.readouterr().out, terminal.getvalue()
+
+
+def test_update_draws_the_fetching_line_and_no_progress_turns_it_off(
+        config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    code, out, err = _update_on_a_terminal(capsys, monkeypatch)
+    assert code == 0
+    assert "reading sources [" in err and "fetching skills [" in err
+    quiet_code, quiet_out, quiet_err = _update_on_a_terminal(
+        capsys, monkeypatch, "--no-progress")
+    assert quiet_code == 0
+    assert "\r" not in quiet_err
+    assert quiet_out == out
+
+
+def test_progress_is_not_drawn_when_stderr_is_not_a_terminal(
+        config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", stream)
+    assert cli.main(["update"]) == 0
+    assert "\r" not in stream.getvalue()
+
+
+def test_progress_is_not_drawn_under_json(config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    terminal = FakeTerminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+    assert cli.main(["outdated", "--json"]) == 0
+    assert "\r" not in terminal.getvalue()
+
+
+@pytest.mark.parametrize("argv", [
+    ["catalog"], ["search", "memory"], ["show", "memory"],
+    ["install", "memory", "-f"], ["list"], ["source", "update"]])
+def test_progress_reading_sources_is_drawn_by_every_verb(
+        config, capsys, monkeypatch, argv):
+    terminal = FakeTerminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+    assert cli.main(argv) == 0
+    assert "reading sources [" in terminal.getvalue()
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("argv", [
+    ["catalog"], ["search", "memory"], ["show", "memory"],
+    ["install", "memory", "-f"], ["update"], ["list"], ["outdated"],
+    ["import", "lock.json"], ["source", "update"]])
+def test_progress_flag_is_accepted_by_every_verb(config, argv):
+    parsed = cli.build_parser().parse_args([*argv, "--no-progress"])
+    assert parsed.no_progress is True
+
+
+def test_progress_warning_starts_on_a_clean_line(config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    path = sources.sources_path()
+    rows = sources.registered()
+    rows.append({"name": "broken", "ref": str(config / "missing-feed.json")})
+    path.write_text(json.dumps({"sources": rows}), encoding="utf-8")
+    code, _out, err = _update_on_a_terminal(capsys, monkeypatch)
+    assert code == 0
+    assert re.search(r"\r {10,}\rphronesis: source 'broken'", err)
+
+
+def test_progress_outdated_draws_both_phases(config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    terminal = FakeTerminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+    assert cli.main(["outdated"]) == 0
+    assert "reading sources [" in terminal.getvalue()
+    assert "fetching skills [" in terminal.getvalue()
+    capsys.readouterr()
+
+
+def test_progress_import_draws_fetching_skills(config, capsys, monkeypatch):
+    run(capsys, "install", "specification-writer", "-f")
+    lock = config.parent / "lock.json"
+    run(capsys, "export", str(lock))
+    terminal = FakeTerminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+    assert cli.main(["import", str(lock), "-f"]) == 0
+    assert "fetching skills [" in terminal.getvalue()
+    capsys.readouterr()

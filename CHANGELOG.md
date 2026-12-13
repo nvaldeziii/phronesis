@@ -1,6 +1,6 @@
 ---
 name: phronesis-changelog
-version: 0.28.0
+version: 0.29.0
 description: Release history for phronesis.
 title: phronesis changelog
 ---
@@ -9,6 +9,33 @@ title: phronesis changelog
 
 All notable changes to phronesis. The SPEC describes current behavior
 only; this file holds the history (audit item 5.2.2).
+
+## 0.29.0
+
+### Added
+
+- A progress line on stderr while sources are read and skills are
+  fetched: `reading sources [####----] 1/2 name`, then `fetching skills
+  [...]`. It is drawn only when stderr is a terminal, at most 10 times a
+  second, with no ANSI codes, and erased when the phase ends; warnings
+  start on a clean line. `catalog`, `search`, `show`, `install`,
+  `update`, `list`, `outdated`, `import`, and `source update` take
+  `--no-progress` to turn it off (SPEC item 3.13).
+
+### Changed
+
+- One git clone per URL and ref per run: `phronesis update` no longer
+  clones the same checkout again for a second skill, harness, or scope
+  (SPEC item 15.16). A draft-only run with 14 skills in 3 harnesses ran
+  34 clones in 17.5 seconds before.
+
+## 0.28.1
+
+### Changed
+
+- Tables: the indented detail lines under a row (the description, and
+  the install lines of `list`) are gray (`ESC[90m`) when colors are on,
+  so the rows stand out (SPEC item 3.3.5).
 
 ## 0.28.0
 

@@ -31,6 +31,7 @@ import urllib.request
 import zipfile
 
 from phronesis import dependencies, registry, state
+from phronesis import progress as progress_module
 
 BUILTIN_REF = "builtin://"
 PHRONESIS_FEED = "phronesis_feed.json"  # the conventional feed name (14.2)
@@ -64,6 +65,16 @@ MOVED_IDS: dict[str, str] = {
     "builtin.code-developer": "phronesis.code-developer",
     "builtin.fiona": "phronesis.fiona",
 }
+
+# Checkouts made or read in this process, so one run clones a URL and
+# ref once (SPEC item 15.16): (url, ref, roller) -> (clone dir, commit).
+RUN_CHECKOUTS: dict[tuple[str, str | None, bool],
+                    tuple[pathlib.Path, str]] = {}
+
+# The progress line to erase before a warning (SPEC item 3.13.4); set
+# while load_feeds or fetch runs with one.
+NO_PROGRESS = progress_module.disabled()
+_active_progress: progress_module.Progress = NO_PROGRESS
 
 
 class SourcesError(Exception):
@@ -191,7 +202,20 @@ def reserved_name_problem(name: str, ref: str) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def _showing(bar: progress_module.Progress):
+    """Warnings erase this progress line while the block runs."""
+    global _active_progress
+    previous = _active_progress
+    _active_progress = bar
+    try:
+        yield
+    finally:
+        _active_progress = previous
+
+
 def _warn(message: str) -> None:
+    _active_progress.clear()
     print(f"phronesis: {message}", file=sys.stderr)
 
 
@@ -352,8 +376,13 @@ def _git_clone_cached(url: str, ref: str | None, roller: bool,
     base = cache_dir(environ) / "git" / _digest(f"{url}\0{ref or ''}\0{roller}")
     clone = base / "repo"
     stamp = base / "fetched"
+    key = (url, ref, roller)
+    if key in RUN_CHECKOUTS and RUN_CHECKOUTS[key][0].is_dir():
+        return RUN_CHECKOUTS[key]  # already cloned or read in this run
     if clone.is_dir() and (offline or (not refresh and _fresh(stamp))):
-        return clone, _git(["rev-parse", "HEAD"], what, cwd=clone).strip()
+        commit = _git(["rev-parse", "HEAD"], what, cwd=clone).strip()
+        RUN_CHECKOUTS[key] = (clone, commit)
+        return clone, commit
     if offline:
         raise SourcesError(f"{what}: not cached and --offline is set")
     shutil.rmtree(base, ignore_errors=True)
@@ -370,6 +399,7 @@ def _git_clone_cached(url: str, ref: str | None, roller: bool,
         shutil.rmtree(base, ignore_errors=True)
         raise
     _touch(stamp)
+    RUN_CHECKOUTS[key] = (clone, commit)
     return clone, commit
 
 
@@ -600,36 +630,59 @@ def cached_dependencies(entry: Entry, environ=None) -> tuple[str, ...] | None:
 
 
 def load_feeds(environ: dict[str, str] | None = None, *,
-               refresh: bool = False, offline: bool = False) -> list[Feed]:
-    """Every readable registered feed; broken ones warn and skip (14.3)."""
+               refresh: bool = False, offline: bool = False,
+               progress: progress_module.Progress = NO_PROGRESS
+               ) -> list[Feed]:
+    """Every readable registered feed; broken ones warn and skip (14.3).
+
+    `progress` shows the `reading sources` phase (SPEC item 3.13).
+    """
+    rows = registered(environ)
+    progress.start("reading sources", len(rows))
+    try:
+        with _showing(progress):
+            return _load_rows(rows, environ, refresh, offline, progress)
+    finally:
+        progress.finish()
+
+
+def _load_rows(rows: list[dict], environ, refresh: bool, offline: bool,
+               progress: progress_module.Progress) -> list[Feed]:
     feeds = []
-    for row in registered(environ):
-        try:
-            text, base_dir = feed_text(row["ref"], environ, refresh=refresh,
-                                       offline=offline)
-            name, raw_entries = parse_feed(text, source_hint=row["ref"])
-        except (SourcesError, OSError, urllib.error.URLError) as error:
-            _warn(f"source {row['name']!r} ({row['ref']!r}): {error}; "
-                  "source skipped")
-            continue
-        problem = reserved_name_problem(name, row["ref"])
-        if problem is not None:
-            _warn(f"{problem}; source skipped")
-            continue
-        entries = []
-        for raw in raw_entries:
-            version, local_dir, deps = _live_version(raw, base_dir)
-            parsed = _parsed_files(raw["files"])
-            entries.append(Entry(name=raw["name"], id=raw["id"],
-                                 description=raw["description"],
-                                 category=raw["category"], source=name,
-                                 version=version,
-                                 install=raw["install"],
-                                 files=parsed[0], protected=parsed[1],
-                                 local_dir=local_dir, dependencies=deps))
-        feeds.append(Feed(name=name, ref=row["ref"], base_dir=base_dir,
-                          entries=entries))
+    for row in rows:
+        feed = _load_row(row, environ, refresh, offline)
+        if feed is not None:
+            feeds.append(feed)
+        progress.advance(row["name"])
     return feeds
+
+
+def _load_row(row: dict, environ, refresh: bool, offline: bool) -> Feed | None:
+    """One registered source as a Feed, or None after a warning."""
+    try:
+        text, base_dir = feed_text(row["ref"], environ, refresh=refresh,
+                                   offline=offline)
+        name, raw_entries = parse_feed(text, source_hint=row["ref"])
+    except (SourcesError, OSError, urllib.error.URLError) as error:
+        _warn(f"source {row['name']!r} ({row['ref']!r}): {error}; "
+              "source skipped")
+        return None
+    problem = reserved_name_problem(name, row["ref"])
+    if problem is not None:
+        _warn(f"{problem}; source skipped")
+        return None
+    entries = []
+    for raw in raw_entries:
+        version, local_dir, deps = _live_version(raw, base_dir)
+        parsed = _parsed_files(raw["files"])
+        entries.append(Entry(name=raw["name"], id=raw["id"],
+                             description=raw["description"],
+                             category=raw["category"], source=name,
+                             version=version,
+                             install=raw["install"],
+                             files=parsed[0], protected=parsed[1],
+                             local_dir=local_dir, dependencies=deps))
+    return Feed(name=name, ref=row["ref"], base_dir=base_dir, entries=entries)
 
 
 def catalog(feeds: list[Feed]) -> list[Entry]:
@@ -848,7 +901,8 @@ def _extract_zip_safe(archive: pathlib.Path, root: pathlib.Path) -> None:
 
 
 def fetch(entry: Entry, feeds: list[Feed], environ=None, *,
-          refresh: bool = False, offline: bool = False) \
+          refresh: bool = False, offline: bool = False,
+          progress: progress_module.Progress = NO_PROGRESS) \
         -> tuple[registry.Skill, tempfile.TemporaryDirectory | None]:
     """Materialize the entry and read its live version (14.2.3, 14.3).
 
@@ -856,7 +910,15 @@ def fetch(entry: Entry, feeds: list[Feed], environ=None, *,
     holding a fetched copy (None for local entries); the caller
     keeps the directory alive for the copy and cleans up after.
     refresh re-reads the origin; offline uses only the cache.
+    Warnings erase `progress` first (SPEC item 3.13.4).
     """
+    with _showing(progress):
+        return _fetch(entry, feeds, environ, refresh, offline)
+
+
+def _fetch(entry: Entry, feeds: list[Feed], environ, refresh: bool,
+           offline: bool) \
+        -> tuple[registry.Skill, tempfile.TemporaryDirectory | None]:
     temp = None
     scratch = None  # extraction root to delete once materialized
     commit = None

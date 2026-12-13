@@ -248,8 +248,51 @@ def test_a_fresh_git_checkout_is_reused_without_cloning(config, monkeypatch):
     sources._git_clone_cached(url, None, False, None, False, False, what="again")
     sources._git_clone_cached(url, None, False, None, False, False, what="again")
     assert len(calls) == 1  # the second read reuses the fresh checkout
+    sources.RUN_CHECKOUTS.clear()  # a new run: the run cache holds no checkout
     sources._git_clone_cached(url, None, False, None, True, False, what="again")
     assert len(calls) == 2  # refresh clones again
+
+
+def _counting_clones(monkeypatch):
+    calls = []
+    real = sources._git
+
+    def counting(arguments, what, cwd=None, url=None):
+        if arguments and arguments[0] == "clone":
+            calls.append(arguments)
+        return real(arguments, what, cwd=cwd, url=url)
+
+    monkeypatch.setattr(sources, "_git", counting)
+    return calls
+
+
+def _two_ref_repo(config):
+    repo = config / "twice"
+    make_skill_dir(repo, "twice", "1.0.0")
+    git("init", "-q", str(repo))
+    git("-C", str(repo), "add", ".")
+    git("-C", str(repo), "commit", "-q", "-m", "one")
+    git("-C", str(repo), "tag", "v1")
+    git("-C", str(repo), "tag", "v2")
+    return repo.as_uri()
+
+
+def test_refreshing_the_same_url_and_ref_twice_runs_git_clone_once(
+        config, monkeypatch):
+    calls = _counting_clones(monkeypatch)
+    url = _two_ref_repo(config)
+    first = sources._git_clone_cached(url, "v1", True, None, True, False, what="a")
+    second = sources._git_clone_cached(url, "v1", True, None, True, False, what="b")
+    assert len(calls) == 1  # SPEC item 15.16
+    assert first == second
+
+
+def test_two_refs_of_the_same_url_still_clone_twice(config, monkeypatch):
+    calls = _counting_clones(monkeypatch)
+    url = _two_ref_repo(config)
+    sources._git_clone_cached(url, "v1", True, None, True, False, what="a")
+    sources._git_clone_cached(url, "v2", True, None, True, False, what="b")
+    assert len(calls) == 2
 
 
 def test_offline_git_without_a_checkout_is_refused(config, tmp_path):

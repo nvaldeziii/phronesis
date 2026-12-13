@@ -67,6 +67,11 @@ phronesis --init              register tab completion (bash, zsh, PowerShell)
   `outdated`, and `source list` as JSON; `-y` / `--yes` confirms the
   plan but fails on any protected-file conflict instead of choosing.
   `verify` exits 1 when an install is missing or modified.
+  `--no-progress` turns off the progress line (`reading sources`,
+  `fetching skills`) that `catalog`, `search`, `show`, `install`,
+  `update`, `list`, `outdated`, `import`, and `source update` draw on
+  stderr when it is a terminal; it never changes stdout or the exit
+  code.
 - Harnesses: `vibe` (`~/.vibe/skills`) and `claude-code`
   (`~/.claude/skills`). With no `--harness`, phronesis uses the first
   one whose config directory exists on this machine, else `vibe`.

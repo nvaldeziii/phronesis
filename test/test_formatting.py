@@ -156,3 +156,33 @@ def test_cell_left_aligned(monkeypatch):
 def test_wrapped_description_indents_subsequent_lines():
     lines = fmt.wrapped_description("one two three four five " * 4, 40)
     assert all(line.startswith(fmt.DESCRIPTION_INDENT) for line in lines)
+
+
+def colors_on(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(fmt, "wrap_width", lambda: 80)
+
+
+def test_description_lines_are_gray_after_the_indent(monkeypatch):
+    colors_on(monkeypatch)
+    out = fmt.format_list("Phronesis Version: 0.1.0", [FakeSkill("does a thing")])
+    assert (fmt.DESCRIPTION_INDENT + fmt.GRAY_COLOR + "does a thing" + fmt.RESET
+            in out.splitlines())
+
+
+def test_install_lines_are_gray_after_the_indent(monkeypatch):
+    colors_on(monkeypatch)
+    skill = FakeSkill("unused")
+    skill.install_lines = lambda width: [
+        fmt.DESCRIPTION_INDENT + "claude-code 1.1.0 /home/u/.claude/skills/x"]
+    out = fmt.format_list("Phronesis Version: 0.1.0", [skill])
+    assert (fmt.DESCRIPTION_INDENT + fmt.GRAY_COLOR
+            + "claude-code 1.1.0 /home/u/.claude/skills/x" + fmt.RESET
+            in out.splitlines())
+
+
+def test_plain_description_lines_carry_no_escape(monkeypatch):
+    forces_plain(monkeypatch)
+    out = fmt.format_list("Phronesis Version: 0.1.0", [FakeSkill("does a thing")])
+    assert fmt.DESCRIPTION_INDENT + "does a thing" in out.splitlines()

@@ -1,6 +1,6 @@
 ---
 name: phronesis-spec
-version: 0.24.0
+version: 0.25.0
 description: The phronesis specification, covering behavior, rules, and invariants.
 title: phronesis specification
 ---
@@ -196,7 +196,10 @@ phronesis/
     (`ESC[32m`), the version cell yellow (`ESC[33m`),
     the category cell bright blue (`ESC[94m`), the requires
     cell green, the source cell
-    plain, each colored cell followed by `ESC[0m`. Enabled when
+    plain, each colored cell followed by `ESC[0m`. The indented
+    detail lines under a row (the description, and in `list` one
+    line per install) are gray (`ESC[90m`) after their indent, so
+    the rows stand out. Enabled when
     `NO_COLOR` is unset or empty and either `FORCE_COLOR` is
     non-empty or stdout is a terminal; a non-empty `NO_COLOR`
     wins.
@@ -362,6 +365,36 @@ specification-writer  builtin.specification-writer  2.0.0    documentation  buil
     lookup, the command runner, `os.name`, the fresh version, and the
     streamed output. The Windows behavior was verified by hand for
     daedalus 0.39.11 (daedalus plan item 31).
+
+- **3.13** Progress. A verb that reads remote sources shows what it
+  is doing on stderr, so a slow network never looks like a hang.
+  - **3.13.1** The verbs that take `--offline` (`catalog`, `search`,
+    `show`, `install`, `update`, `list`, `outdated`, `import`) and
+    `source update` draw one progress line while they read sources and
+    fetch skills, and take `--no-progress`.
+  - **3.13.2** The line is
+    `<phase> [<bar>] <done>/<total> <item>`: `<phase>` is
+    `reading sources` while feeds load and `fetching skills` while
+    skills are fetched; `<bar>` is 20 cells of `#` (done) and `-`
+    (to do); `<item>` is the source name or skill name being
+    read. The line is cut to the terminal width.
+  - **3.13.3** It is redrawn in place with a carriage return, at most
+    10 times a second, and erased (spaces, then a carriage return)
+    when the phase ends, so nothing of it stays on screen. It uses no
+    ANSI codes, so every console, Windows included, draws it.
+  - **3.13.4** A warning or any other line printed while the bar is
+    drawn starts on a clean line: the bar is erased first and redrawn
+    after it.
+  - **3.13.5** The line shows only when stderr is a terminal and
+    `--no-progress` is not given. Piped, redirected, or under
+    `--json`, nothing is drawn. stdout and the exit code are the same
+    with and without it.
+  - **3.13.6** `--no-progress` turns off only the progress line. It
+    is not `-q` (output stays the same) and not
+    `-y` (prompts still ask).
+  - *acceptance*: `test/test_progress.py` passes, and
+    `phronesis update --no-progress < /dev/null` prints the same
+    stdout as before this item.
 
 ## 4. Skill registry and front matter
 
@@ -1330,6 +1363,17 @@ implemented and tested.
 - **15.15** Coverage floors, enforced by `autotest.py` (SPEC item 9.4):
   90 percent for the `phronesis` package in total, and 90 percent for
   `cli.py` and for `sources.py` on their own (audit item 5.2.5).
+
+- **15.16** One fetch per checkout per command. Within one run of a
+  verb, a git checkout of the same URL and ref is cloned at most
+  once, even when the verb refreshes (item 15.1): a second skill, or
+  the same skill in another harness or scope, reuses the checkout the
+  run already made. Before this item, `phronesis update` with 14
+  skills in 3 harnesses ran 34 clones and took 17.5 seconds
+  (2026-12-13).
+  - *acceptance*: in `test/test_sources_cache.py`, two fetches of
+    entries with the same git URL and ref, both with `refresh=True`,
+    run `git clone` once.
 
 ## 16. Dependencies
 

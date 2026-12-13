@@ -31,6 +31,7 @@ from phronesis import (
     completions,
     dependencies,
     harnesses,
+    progress,
     registry,
     self_update,
     sources,
@@ -47,6 +48,7 @@ from phronesis.formatting import (
     format_list,
 )
 
+NO_PROGRESS = progress.disabled()
 USAGE = ("phronesis [-h] [--version] [--init] [--bashrc <path>] "
          "[--profile <path>] [--dry-run] | phronesis --update [--dry-run] "
          "| phronesis <verb> [<args>]")
@@ -123,6 +125,13 @@ def _offline_parent() -> argparse.ArgumentParser:
     return parent
 
 
+def _progress_parent() -> argparse.ArgumentParser:
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument("--no-progress", action="store_true",
+                        help="do not draw the progress line on stderr")
+    return parent
+
+
 def _json_parent() -> argparse.ArgumentParser:
     parent = argparse.ArgumentParser(add_help=False)
     parent.add_argument("--json", action="store_true",
@@ -155,20 +164,21 @@ def build_parser() -> PhronesisParser:
                         help="with --init: print the hook block; with "
                              "--update: print what would run; change nothing")
     offline = _offline_parent()
+    no_progress = _progress_parent()
     as_json = _json_parent()
     harness_names = sorted(harnesses.HARNESS_REGISTRY) + ["all"]
     verbs = parser.add_subparsers(dest="verb", metavar="<verb>")
 
-    verbs.add_parser("catalog", parents=[offline, as_json],
+    verbs.add_parser("catalog", parents=[offline, no_progress, as_json],
                      help="list every skill in the registered sources")
-    search = verbs.add_parser("search", parents=[offline, as_json],
+    search = verbs.add_parser("search", parents=[offline, no_progress, as_json],
                               help="regex search over the registered sources")
     search.add_argument("pattern", nargs="?", default=None,
                         help="a regex over name, id, description, category")
-    show = verbs.add_parser("show", parents=[offline],
+    show = verbs.add_parser("show", parents=[offline, no_progress],
                             help="one skill card and an install hint")
     show.add_argument("skill", metavar="<skill>")
-    install = verbs.add_parser("install", parents=[offline],
+    install = verbs.add_parser("install", parents=[offline, no_progress],
                                help="draft, confirm, install a skill")
     install.add_argument("skill", metavar="<skill>")
     install.add_argument("-f", "--force", action="store_true",
@@ -197,7 +207,7 @@ def build_parser() -> PhronesisParser:
                            choices=sorted(harnesses.HARNESS_REGISTRY),
                            help="target harness (default: detected or vibe)"
                            ).completer = completions.harness_completer
-    update = verbs.add_parser("update", parents=[offline],
+    update = verbs.add_parser("update", parents=[offline, no_progress],
                               help="update every installed skill, or one")
     update.add_argument("skill", nargs="?", default=None, metavar="<skill>",
                         help="limit the update to this skill")
@@ -208,18 +218,18 @@ def build_parser() -> PhronesisParser:
     update.add_argument("--no-deps", action="store_true",
                         help="do not plan or check dependencies "
                              "(SPEC item 16.6)")
-    verbs.add_parser("list", parents=[offline, as_json],
+    verbs.add_parser("list", parents=[offline, no_progress, as_json],
                      help="list every installation, tracked or untracked")
     verbs.add_parser("verify", parents=[as_json],
                      help="check installed files against the recorded hashes")
-    outdated = verbs.add_parser("outdated", parents=[offline, as_json],
+    outdated = verbs.add_parser("outdated", parents=[offline, no_progress, as_json],
                                 help="compare installed versions with the origins")
     outdated.add_argument("skill", metavar="<skill>", nargs="?", default=None,
                           help="only this skill, by name or id (default: all)")
     export = verbs.add_parser("export", help="write the installed set as a lock file")
     export.add_argument("file", metavar="<file>",
                         help="the lock file to write, or - for stdout")
-    import_ = verbs.add_parser("import", parents=[offline],
+    import_ = verbs.add_parser("import", parents=[offline, no_progress],
                                help="install the set a lock file records")
     import_.add_argument("file", metavar="<file>", help="the lock file to read")
     import_.add_argument("-f", "--force", action="store_true",
@@ -237,7 +247,8 @@ def build_parser() -> PhronesisParser:
     source_subs.add_parser("list", parents=[as_json],
                            help="list the registered sources and cache ages")
     source_subs.add_parser(
-        "update", help="re-read every registered feed from its origin")
+        "update", parents=[no_progress],
+        help="re-read every registered feed from its origin")
     source_remove = source_subs.add_parser(
         "remove", help="unregister a source (installed skills stay)")
     source_remove.add_argument("name", metavar="<name>")
@@ -288,9 +299,16 @@ def resolve_entry(word: str, feeds: list[sources.Feed],
     raise UsageError(f"unknown skill {word!r}; {hint}")
 
 
-def feed_entries(offline: bool = False) -> list[sources.Entry]:
+def feed_entries(offline: bool = False,
+                 bar: progress.Progress = NO_PROGRESS) -> list[sources.Entry]:
     """Every entry of every registered source (SPEC item 14.4)."""
-    return sources.catalog(sources.load_feeds(offline=offline))
+    return sources.catalog(sources.load_feeds(offline=offline, progress=bar))
+
+
+def make_progress(no_progress: bool, as_json: bool) -> progress.Progress:
+    """The run's progress line: on a terminal only (SPEC item 3.13.5)."""
+    enabled = sys.stderr.isatty() and not no_progress and not as_json
+    return progress.Progress(sys.stderr, enabled)
 
 
 def _relative(source_dir: pathlib.Path, path: pathlib.Path) -> str:
@@ -866,9 +884,36 @@ def _plan_dependencies(rows: list[PlanRow], all_entries: list[dict],
     return planned, graphs
 
 
+def _fetch_for_update(entry: dict, feeds, offline: bool,
+                      bar: progress.Progress, updates: list) -> None:
+    """Fetch the live copy of one tracked skill into `updates`, or say why not."""
+    resolved = resolve_tracked(feeds, entry)
+    if resolved is None:
+        bar.clear()
+        print(f"phronesis: skill {entry['name']!r} is in no registered "
+              f"source anymore; kept as is", file=sys.stderr)
+        return
+    if entry.get("id") and resolved.id != entry["id"]:
+        bar.clear()
+        print(f"phronesis: {entry['name']!r} moved from id "
+              f"{entry['id']!r} to {resolved.id!r} in its source",
+              file=sys.stderr)
+    try:
+        skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
+                                    offline=offline, progress=bar)
+    except sources.SourcesError as error:
+        bar.clear()
+        print(f"phronesis: {error}", file=sys.stderr)
+        return
+    # path is <skills root>/<name>/SKILL.md: the root is two levels up
+    root = pathlib.Path(entry["path"]).parent.parent
+    updates.append((entry, skill, root, temp))
+
+
 def update_all(force: bool, ask=None, name: str | None = None, *,
                offline: bool = False, assume_yes: bool = False,
-               no_deps: bool = False) -> int:
+               no_deps: bool = False,
+               bar: progress.Progress = NO_PROGRESS) -> int:
     """Draft, confirm, then update installed skills (SPEC section 7).
 
     With a skill word the update covers only the entries named after
@@ -894,29 +939,18 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
     if not entries:
         print("nothing installed")
         return 0
-    feeds = sources.load_feeds(refresh=not offline, offline=offline)  # 14.5
+    feeds = sources.load_feeds(refresh=not offline, offline=offline,  # 14.5
+                               progress=bar)
     updates = []  # (state entry, fetched skill, root, temp dir or None)
     graphs: list[dependencies.Graph] = []
     try:
-        for entry in entries:
-            resolved = resolve_tracked(feeds, entry)
-            if resolved is None:
-                print(f"phronesis: skill {entry['name']!r} is in no registered "
-                      f"source anymore; kept as is", file=sys.stderr)
-                continue
-            if entry.get("id") and resolved.id != entry["id"]:
-                print(f"phronesis: {entry['name']!r} moved from id "
-                      f"{entry['id']!r} to {resolved.id!r} in its source",
-                      file=sys.stderr)
-            try:
-                skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
-                                            offline=offline)
-            except sources.SourcesError as error:
-                print(f"phronesis: {error}", file=sys.stderr)
-                continue
-            # path is <skills root>/<name>/SKILL.md: the root is two levels up
-            root = pathlib.Path(entry["path"]).parent.parent
-            updates.append((entry, skill, root, temp))
+        bar.start("fetching skills", len(entries))
+        try:
+            for entry in entries:
+                _fetch_for_update(entry, feeds, offline, bar, updates)
+                bar.advance(entry["name"])
+        finally:
+            bar.finish()
         up_to_date = [entry for entry, skill, _root, _temp in updates
                       if entry["version"] == skill.version
                       and pathlib.Path(entry["path"]).is_file()]  # 7.9
@@ -1000,7 +1034,8 @@ def update_all(force: bool, ask=None, name: str | None = None, *,
     return 0
 
 
-def outdated_skills(offline: bool, as_json: bool, word: str | None = None) -> int:
+def outdated_skills(offline: bool, as_json: bool, word: str | None = None,
+                    bar: progress.Progress = NO_PROGRESS) -> int:
     """Each installation against its origin, without installing (audit 4.4.2).
 
     A word (name or id) limits the rows to that skill; one that matches
@@ -1021,30 +1056,16 @@ def outdated_skills(offline: bool, as_json: bool, word: str | None = None) -> in
     if not entries:
         print("nothing installed")
         return 0
-    feeds = sources.load_feeds(refresh=not offline, offline=offline)
+    feeds = sources.load_feeds(refresh=not offline, offline=offline,
+                               progress=bar)
     rows = []
-    for entry in entries:
-        row = {"name": entry["name"], "id": entry.get("id", entry["name"]),
-               "harness": entry["harness"], "scope": entry["scope"],
-               "installed": entry["version"], "latest": None}
-        resolved = resolve_tracked(feeds, entry)
-        if resolved is None:
-            row["status"] = "no source"
-        else:
-            try:
-                skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
-                                            offline=offline)
-            except sources.SourcesError as error:
-                row["status"] = f"error: {error}"
-            else:
-                try:
-                    row["latest"] = skill.version
-                finally:
-                    if temp is not None:
-                        temp.cleanup()
-                row["status"] = ("current" if skill.version == entry["version"]
-                                 else "outdated")
-        rows.append(row)
+    bar.start("fetching skills", len(entries))
+    try:
+        for entry in entries:
+            rows.append(_outdated_row(entry, feeds, offline, bar))
+            bar.advance(entry["name"])
+    finally:
+        bar.finish()
     if as_json:
         print(json.dumps(rows, indent=2))
         return 0
@@ -1052,6 +1073,31 @@ def outdated_skills(offline: bool, as_json: bool, word: str | None = None) -> in
         print(f"{row['status']:10} {row['name']} {row['installed']} -> "
               f"{row['latest'] or '-'} ({row['harness']}, {row['scope']})")
     return 0
+
+
+def _outdated_row(entry: dict, feeds, offline: bool,
+                  bar: progress.Progress) -> dict:
+    """One installation against its origin."""
+    row = {"name": entry["name"], "id": entry.get("id", entry["name"]),
+           "harness": entry["harness"], "scope": entry["scope"],
+           "installed": entry["version"], "latest": None}
+    resolved = resolve_tracked(feeds, entry)
+    if resolved is None:
+        row["status"] = "no source"
+        return row
+    try:
+        skill, temp = sources.fetch(resolved, feeds, refresh=not offline,
+                                    offline=offline, progress=bar)
+    except sources.SourcesError as error:
+        row["status"] = f"error: {error}"
+        return row
+    try:
+        row["latest"] = skill.version
+    finally:
+        if temp is not None:
+            temp.cleanup()
+    row["status"] = "current" if skill.version == entry["version"] else "outdated"
+    return row
 
 
 def verify_installed(as_json: bool) -> int:
@@ -1103,7 +1149,8 @@ def export_lock(file: str) -> int:
 
 
 def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
-                offline: bool = False) -> int:
+                offline: bool = False,
+                bar: progress.Progress = NO_PROGRESS) -> int:
     """Install the set a lock file records, refusing any commit that moved (audit 4.4.4)."""
     path = pathlib.Path(file)
     try:
@@ -1113,9 +1160,30 @@ def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
     if not isinstance(data, dict) or data.get("kind") != "phronesis-lock" \
             or not isinstance(data.get("skills"), list):
         raise UsageError(f"{file!r} is not a phronesis lock file")
-    feeds = sources.load_feeds(refresh=not offline, offline=offline)
+    feeds = sources.load_feeds(refresh=not offline, offline=offline,
+                               progress=bar)
+    bar.start("fetching skills", len(data["skills"]))
+    try:
+        status = _import_rows(data["skills"], file, feeds, force, ask,
+                              assume_yes, offline, bar)
+    finally:
+        bar.finish()
+    imported = {(sources.migrated_row(raw).get("id"),
+                 raw.get("harness", harnesses.FALLBACK_HARNESS),
+                 raw.get("scope", "global")) for raw in data["skills"]}
+    recorded = state.load(state.state_path())
+    keys = {(e.get("name"), e.get("harness"), e.get("scope")) for e in recorded
+            if (e.get("id"), e.get("harness"), e.get("scope")) in imported}
+    for other, requirement in dependencies.unsatisfied(recorded, keys):  # SPEC item 16.9
+        print(f"warning: {other} requires {requirement}", file=sys.stderr)
+    return status
+
+
+def _import_rows(rows: list, file: str, feeds, force: bool, ask,
+                 assume_yes: bool, offline: bool, bar: progress.Progress) -> int:
+    """Install each lock row, refusing any commit that moved; the worst status."""
     status = 0
-    for raw in data["skills"]:
+    for raw in rows:
         if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
             raise UsageError(f"{file!r}: every row needs an 'id'")
         row = sources.migrated_row(raw)  # a lock file from before the move (14.12.3)
@@ -1123,7 +1191,9 @@ def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
         if entry is None:
             raise UsageError(f"{row['id']!r} is in no registered source "
                              f"{row.get('source')!r}; add the source first")
-        skill, temp = sources.fetch(entry, feeds, offline=offline)
+        skill, temp = sources.fetch(entry, feeds, offline=offline, progress=bar)
+        bar.advance(entry.name)
+        bar.clear()  # the install prints and may prompt
         try:
             pinned = row.get("resolved_commit")
             if pinned is not None and skill.commit != pinned:
@@ -1136,14 +1206,6 @@ def import_lock(file: str, force: bool, ask=None, assume_yes: bool = False,
         finally:
             if temp is not None:
                 temp.cleanup()
-    imported = {(sources.migrated_row(raw).get("id"),
-                 raw.get("harness", harnesses.FALLBACK_HARNESS),
-                 raw.get("scope", "global")) for raw in data["skills"]}
-    recorded = state.load(state.state_path())
-    keys = {(e.get("name"), e.get("harness"), e.get("scope")) for e in recorded
-            if (e.get("id"), e.get("harness"), e.get("scope")) in imported}
-    for other, requirement in dependencies.unsatisfied(recorded, keys):  # SPEC item 16.9
-        print(f"warning: {other} requires {requirement}", file=sys.stderr)
     return status
 
 
@@ -1190,7 +1252,8 @@ def show_skills(skills, *, requires_line: bool = False) -> None:
 
 
 def search_skills(pattern: str | None, offline: bool = False,
-                  as_json: bool = False) -> int:
+                  as_json: bool = False,
+                  bar: progress.Progress = NO_PROGRESS) -> int:
     """Regex search over every registered source (SPEC item 3.4)."""
     matcher = None
     if pattern:
@@ -1199,7 +1262,7 @@ def search_skills(pattern: str | None, offline: bool = False,
         except re.error as error:
             raise UsageError(f"invalid regex {pattern!r}: {error}") from error
     matches = []
-    for entry in sorted(with_cached_dependencies(feed_entries(offline)),
+    for entry in sorted(with_cached_dependencies(feed_entries(offline, bar)),
                         key=lambda e: e.name):
         if matcher is None or matcher.search(
                 f"{entry.name} {entry.id} {entry.description} {entry.category}"):
@@ -1373,9 +1436,10 @@ def row_dependencies(row: InstalledRow) -> list[str] | None:
     return list(row.dependencies) if isinstance(row.dependencies, tuple) else None
 
 
-def list_installed(offline: bool = False, as_json: bool = False) -> int:
+def list_installed(offline: bool = False, as_json: bool = False,
+                   bar: progress.Progress = NO_PROGRESS) -> int:
     """Every installation, tracked or not (SPEC items 6.16 to 6.17)."""
-    loaded_feeds = sources.load_feeds(offline=offline)
+    loaded_feeds = sources.load_feeds(offline=offline, progress=bar)
     feed_by_name = {(feed.name, item.name): item
                     for feed in loaded_feeds for item in feed.entries}
     rows = [tracked_row(entry, feed_by_name)
@@ -1451,10 +1515,10 @@ def source_list(as_json: bool) -> int:
     return 0
 
 
-def source_update() -> int:
+def source_update(bar: progress.Progress = NO_PROGRESS) -> int:
     """Re-read every registered feed from its origin (audit 2.1.5)."""
     registered_count = len(sources.registered())
-    feeds = sources.load_feeds(refresh=True)
+    feeds = sources.load_feeds(refresh=True, progress=bar)
     print(f"refreshed {len(feeds)} of {registered_count} source(s)")
     return 0
 
@@ -1506,17 +1570,18 @@ def dispatch(parsed: argparse.Namespace) -> int:
         _migrate_installed()  # SPEC item 14.12.2
     offline = bool(getattr(parsed, "offline", False))
     as_json = bool(getattr(parsed, "json", False))
+    bar = make_progress(bool(getattr(parsed, "no_progress", False)), as_json)
     if verb == "catalog":  # SPEC item 3.1.1
-        entries = with_cached_dependencies(feed_entries(offline))
+        entries = with_cached_dependencies(feed_entries(offline, bar))
         if as_json:
             print(json.dumps([entry_row(entry) for entry in entries], indent=2))
         else:
             show_skills(entries)
         return 0
     if verb == "search":
-        return search_skills(parsed.pattern, offline, as_json)
+        return search_skills(parsed.pattern, offline, as_json, bar)
     if verb == "show":
-        feeds = sources.load_feeds(offline=offline)
+        feeds = sources.load_feeds(offline=offline, progress=bar)
         entry = resolve_entry(parsed.skill, feeds)
         show_skills(with_cached_dependencies([entry]), requires_line=True)
         print()
@@ -1527,12 +1592,18 @@ def dispatch(parsed: argparse.Namespace) -> int:
         print(f"install: phronesis install {entry.id}")
         return 0
     if verb == "install":
-        feeds = sources.load_feeds(offline=offline)
+        feeds = sources.load_feeds(offline=offline, progress=bar)
         entry = resolve_entry(parsed.skill, feeds, parsed.source)
         targets = harnesses.targets(parsed.harness) if parsed.harness \
             else harnesses.default_targets()
         scope = "project" if parsed.project else "global"
-        skill, temp = sources.fetch(entry, feeds, offline=offline)
+        bar.start("fetching skills", 1)
+        try:
+            skill, temp = sources.fetch(entry, feeds, offline=offline,
+                                        progress=bar)
+            bar.advance(entry.name)
+        finally:
+            bar.finish()
         graph = None
         try:
             graph = plan_graph([skill], feeds, parsed.no_deps, offline)
@@ -1554,18 +1625,19 @@ def dispatch(parsed: argparse.Namespace) -> int:
         return uninstall_skill(parsed.skill, harness, scope)
     if verb == "update":
         return update_all(parsed.force, name=parsed.skill, offline=offline,
-                          assume_yes=parsed.yes, no_deps=parsed.no_deps)
+                          assume_yes=parsed.yes, no_deps=parsed.no_deps,
+                          bar=bar)
     if verb == "list":
-        return list_installed(offline, as_json)
+        return list_installed(offline, as_json, bar)
     if verb == "verify":
         return verify_installed(as_json)
     if verb == "outdated":
-        return outdated_skills(offline, as_json, parsed.skill)
+        return outdated_skills(offline, as_json, parsed.skill, bar)
     if verb == "export":
         return export_lock(parsed.file)
     if verb == "import":
         return import_lock(parsed.file, parsed.force, assume_yes=parsed.yes,
-                           offline=offline)
+                           offline=offline, bar=bar)
     if verb == "source":  # SPEC item 3.1.2
         if parsed.source_verb == "edit":  # SPEC item 14.8: the shipped piece
             return edit_source_file()
@@ -1576,7 +1648,7 @@ def dispatch(parsed: argparse.Namespace) -> int:
         if parsed.source_verb == "list":
             return source_list(as_json)
         if parsed.source_verb == "update":
-            return source_update()
+            return source_update(bar)
         if parsed.source_verb == "remove":
             sources.remove_source(parsed.name)
             print(f"removed source {parsed.name}; installed skills stay")

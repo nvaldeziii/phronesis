@@ -23,6 +23,7 @@ NAME_COLOR = "\033[32m"
 VERSION_COLOR = "\033[33m"
 CATEGORY_COLOR = "\033[94m"
 DIM_COLOR = "\033[2m"
+GRAY_COLOR = "\033[90m"
 RESET = "\033[0m"
 REQUIRES_LABEL = "requires:"
 REQUIRES_HEADER = "requires"
@@ -82,6 +83,15 @@ def fit_install_line(line: str, width: int) -> str:
     if "/" in tail:  # start the kept part at a path separator, as in .../.claude/...
         tail = tail[tail.index("/"):]
     return f"{head} {ELLIPSIS}{tail}"
+
+
+def gray_lines(lines: list[str]) -> list[str]:
+    """Detail lines gray after their indent, so the rows stand out (SPEC item 3.3.5)."""
+    out = []
+    for line in lines:
+        text = line.lstrip(" ")
+        out.append(line[:len(line) - len(text)] + colorize(text, GRAY_COLOR))
+    return out
 
 
 def wrapped_description(description: str, width: int) -> list[str]:
@@ -232,9 +242,9 @@ def format_list(version_line: str, skills: list, *,
         lines.append("  ".join(row).rstrip())
         lines.extend(tail)
         if hasattr(skill, "install_lines"):  # list rows: one line per install
-            lines.extend(skill.install_lines(width))
+            lines.extend(gray_lines(skill.install_lines(width)))
         else:
-            lines.extend(wrapped_description(skill.description, width))
+            lines.extend(gray_lines(wrapped_description(skill.description, width)))
         if requires_line or not requires_width:
             lines.extend(requires_lines(getattr(skill, "dependencies", ()),
                                         width))
